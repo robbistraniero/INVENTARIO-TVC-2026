@@ -264,6 +264,13 @@ h2{font-size:17px;margin:18px 0 6px}
   function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
   $('cancel').onclick = () => { note(''); closeArt(); };
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
+  // Tocco su cantilever/colonna/riga: svuota la casella per scrivere subito il nuovo numero.
+  // Se esci senza scrivere niente, torna il numero di prima.
+  ['u1','u2','u3'].forEach(k => {
+    const el = $(k);
+    el.addEventListener('focus', () => { el.dataset.prev = el.value; el.placeholder = el.value; el.value = ''; upd(); });
+    el.addEventListener('blur', () => { if (el.value === '' && el.dataset.prev) el.value = el.dataset.prev; el.placeholder = ''; upd(); });
+  });
   $('plus').onclick = () => { $('qty').value = (parseFloat($('qty').value) || 0) + 1; upd(); };
   $('minus').onclick = () => { $('qty').value = Math.max(0, (parseFloat($('qty').value) || 0) - 1); upd(); };
   $('dupNo').onclick = () => { $('dupBox').hidden = true; upd(); };
