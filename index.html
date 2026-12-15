@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Inventario Tecnovati.com</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--y:#f5cf2e;--ink:#141414;--mut:#5d5d5d;--line:#dcdcdc;--soft:#f4f4f2;--red:#c8202a;--grn:#1b7a3c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
+header{background:var(--y);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+header h1{font-size:20px;margin:0}
+header button{min-height:36px;font-size:13px}
+main{max-width:560px;margin:0 auto;padding:12px 16px 40px}
+button,input{font:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 14px;font-weight:700;cursor:pointer}
+input{font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:10px;padding:0 12px;width:100%}
+#reader{width:100%;border-radius:14px;overflow:hidden;background:#000;min-height:60px}
+#camMsg{font-size:14px;color:var(--mut);margin:6px 0}
+.msg{margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px}
+.err{color:var(--red)}
+#sugg{list-style:none;margin:6px 0 0;padding:0}
+#sugg button{width:100%;text-align:left;font-weight:400;border-radius:0;background:#fff;padding:8px 12px}
+#art{border:2px solid var(--ink);border-radius:16px;padding:14px;margin:12px 0}
+#aCode{font-size:24px;font-weight:700;overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.facts div{background:var(--soft);border-radius:10px;padding:8px}
+.facts span{display:block;font-size:12px;color:var(--mut)}
+.facts b{font-size:20px}
+.alert b{color:var(--red)}
+.n{font-size:13px;color:var(--mut);margin:10px 0 4px}
+.qrow{display:flex;gap:8px}
+.qrow input{font-size:28px;font-weight:700;text-align:center;min-height:60px}
+.qrow button{min-width:56px;font-size:26px}
+.ub{display:flex;gap:6px;align-items:flex-start}
+.ub label{flex:1;text-align:center}
+.ub input{font-size:22px;font-weight:700;text-align:center}
+.ub span{display:block;font-size:11px;color:var(--mut)}
+.ub b{font-size:22px;line-height:48px}
+.row2{display:flex;gap:8px;margin-top:12px}
+#save{flex:2;min-height:56px;font-size:18px;background:var(--red);color:#fff;border-color:var(--red)}
+#save:disabled{opacity:.45}
+#cancel{flex:1}
+#undoBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--grn)}
+#last{border:2px solid var(--y);border-radius:12px;padding:10px 12px;margin:12px 0;background:var(--soft)}
+#last small{display:block;font-size:12px;color:var(--mut)}
+#last b{display:block;overflow-wrap:anywhere}
+h2{font-size:17px;margin:18px 0 6px}
+#mine{list-style:none;margin:0;padding:0}
+#mine li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0;font-size:14px}
+#mine li div{flex:1}
+#mine li b{display:block;overflow-wrap:anywhere}
+#nameBox{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+#nameBox div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Inventario Tecnovati.com</h1><button id="who">Operatore</button></header>
+<main>
+  <div id="reader"></div>
+  <p id="camMsg">Avvio fotocamera…</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="camBtn" hidden>Riavvia fotocamera</button>
+    <label id="photoBtn" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Foto del QR<input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  </div>
+  <div id="readerFile" hidden></div>
+  <input id="q" type="search" placeholder="…oppure cerca codice o descrizione" autocomplete="off" style="margin-top:10px">
+  <ul id="sugg"></ul>
+  <div id="note" class="msg" hidden></div>
+  <div id="undoBar" class="msg" hidden><span id="undoTxt"></span><button id="undoBtn">Annulla questo invio</button></div>
+
+  <div id="art" hidden>
+    <div id="aCode"></div>
+    <div id="aDesc" style="font-weight:700"></div>
+    <div class="facts">
+      <div><span>Già contati</span><b id="aTot">…</b></div>
+      <div class="alert"><span>Sotto scorta</span><b id="aSot">–</b></div>
+      <div><span>Unità</span><b id="aUm">–</b></div>
+    </div>
+    <div class="n">Pezzi contati qui</div>
+    <div class="qrow"><button id="minus">−</button><input id="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"><button id="plus">+</button></div>
+    <div class="n">Ubicazione (obbligatoria)</div>
+    <div class="ub">
+      <label><input id="u1" type="number" inputmode="numeric" min="0"><span>cantilever</span></label><b>-</b>
+      <label><input id="u2" type="number" inputmode="numeric" min="0"><span>colonna (sx→dx)</span></label><b>-</b>
+      <label><input id="u3" type="number" inputmode="numeric" min="0"><span>riga (dal basso)</span></label>
+    </div>
+    <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
+  </div>
+
+  <div id="last" hidden><small>Ultimo articolo sparato</small><b id="lCode"></b><span id="lInfo"></span></div>
+  <div id="mineBox" hidden><h2>I tuoi ultimi invii</h2><ul id="mine"></ul></div>
+</main>
+
+<div id="nameBox" hidden><div>
+  <p style="margin-top:0"><b>Come ti chiami?</b><br>Il nome viene scritto accanto ai tuoi conteggi.</p>
+  <input id="nameIn" type="text" maxlength="40" placeholder="Nome e cognome">
+  <button id="nameOk" style="width:100%;margin-top:10px;background:var(--ink);color:#fff">Continua</button>
+</div></div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const fmt = n => (Math.round(n * 100) / 100).toLocaleString('it-IT');
+  const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+                  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+  let CAT = [], byCode = new Map(), byHash = new Map();
+  let cur = null, scanner = null, busy = false, lastUb = (store.get('ub') || '--').split('-');
+  let lastSaved = null, lastScan = { code:'', t:0 };
+  let operatore = store.get('operatore') || '';
+
+  function note(t, err){ const n = $('note'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
+  // Indirizzo dell'app web Apps Script (quello che finisce con /exec)
+  const API_URL = 'https://script.google.com/macros/s/AKfycbw0NNPIPgL0jtl0uiCbF40E5gxDqdVdrQ-6ph6Mvce1QwcpvPZzUaU-AvwyZM9CK2nN/exec';
+  function run(fn, ...args){
+    if (window.google && google.script && google.script.run)
+      return new Promise((ok, ko) => google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fn](...args));
+    const url = API_URL + '?action=' + encodeURIComponent(fn) + '&args=' + encodeURIComponent(JSON.stringify(args)) + '&_=' + Date.now();
+    return fetch(url, { redirect: 'follow' }).then(r => r.json()).then(r => { if (!r.ok) throw new Error(r.error); return r.data; });
+  }
+
+  /* operatore */
+  function askName(){ $('nameIn').value = operatore; $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 100); }
+  $('nameOk').onclick = () => { const v = $('nameIn').value.trim(); if (!v) return; operatore = v; store.set('operatore', v); $('nameBox').hidden = true; $('who').textContent = v; refreshUltimi(); };
+  $('who').onclick = askName;
+  if (operatore) $('who').textContent = operatore; else askName();
+
+  /* catalogo + hash dei QR stampati (link con #q + sha1 a 8 cifre) */
+  async function sha8(s){ const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('').slice(0,8); }
+  run('getCatalogo').then(async c => {
+    CAT = c; c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3] }));
+    try { for (const a of c) byHash.set('q' + await sha8(a[0]), a[0]); } catch(e){}
+  }).catch(e => note('Elenco articoli non caricato. [Dettaglio: ' + (e && e.message ? e.message : e) + ']', true));
+
+  function codeFrom(txt){
+    txt = String(txt || '').trim();
+    const m = txt.match(/#(q[0-9a-f]{8})$/);
+    if (m) return byHash.get(m[1]) || null;
+    return txt;
+  }
+
+  /* fotocamera continua */
+  const CFG = { fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.7); return { width: s, height: s }; } };
+  function errText(e){ return (e && (e.name || '')) + ' ' + (e && e.message ? e.message : String(e || '')); }
+  function camFail(e){
+    const t = errText(e);
+    let hint = 'Usa "Foto del QR" o cerca il codice a mano.';
+    if (/NotAllowed|Permission/i.test(t)) hint = 'Il permesso fotocamera è negato: tocca il lucchetto accanto all\'indirizzo › Autorizzazioni › Fotocamera › Consenti, poi "Riavvia fotocamera".';
+    else if (/NotReadable|Could not start|TrackStart/i.test(t)) hint = 'La fotocamera è occupata da un\'altra app: chiudila e premi "Riavvia fotocamera".';
+    else if (/NotFound|Overconstrained/i.test(t)) hint = 'Nessuna fotocamera posteriore trovata: premi "Riavvia fotocamera".';
+    else if (/secure|mediaDevices|undefined/i.test(t)) hint = 'Questo browser non permette la fotocamera qui: apri il link in Chrome (non da WhatsApp o Gmail).';
+    $('camMsg').textContent = 'Fotocamera non avviata. ' + hint + ' [Dettaglio: ' + t.trim() + ']';
+    $('camBtn').hidden = false;
+  }
+  function pickBack(cams){
+    if (!cams || !cams.length) return null;
+    const back = cams.filter(c => /back|rear|posterior|environment|retro/i.test(c.label || ''));
+    const list = back.length ? back : cams;
+    const main = list.find(c => /\b0\b/.test(c.label || '')) || list[0];
+    return main.id;
+  }
+  async function startCam(){
+    $('camBtn').hidden = true; $('camMsg').textContent = 'Avvio fotocamera…';
+    if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
+    try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
+    scanner = scanner || new Html5Qrcode('reader');
+    try {
+      await scanner.start({ facingMode: 'environment' }, CFG, onScan, () => {});
+    } catch(e1){
+      try {
+        const id = pickBack(await Html5Qrcode.getCameras());
+        if (!id) throw e1;
+        await scanner.start(id, CFG, onScan, () => {});
+      } catch(e2){ camFail(e2 || e1); return; }
+    }
+    $('camMsg').textContent = 'Inquadra il QR del cartellino.';
+  }
+  $('photo').addEventListener('change', async ev => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f || !window.Html5Qrcode) return;
+    note('Lettura del QR…');
+    try {
+      const reader = new Html5Qrcode('readerFile');
+      const txt = await reader.scanFile(f, false);
+      try { reader.clear(); } catch(e){}
+      note(''); lastScan = { code:'', t:0 }; onScan(txt);
+    } catch(e){ note('QR non letto: riprova più vicino e con più luce, oppure cerca il codice a mano.', true); }
+  });
+  $('camBtn').onclick = startCam;
+  function pauseCam(){ try { if (scanner && scanner.getState && scanner.getState() === 2) scanner.pause(true); } catch(e){} }
+  function resumeCam(){ try { if (scanner && scanner.getState && scanner.getState() === 3) scanner.resume(); } catch(e){} }
+  function onScan(txt){
+    if (busy || !$('art').hidden) return;
+    const code = codeFrom(txt);
+    if (!code){ note('QR non riconosciuto: articolo non in elenco.', true); return; }
+    if (code === lastScan.code && Date.now() - lastScan.t < 2500) return;
+    lastScan = { code, t: Date.now() };
+    try { navigator.vibrate && navigator.vibrate(80); } catch(e){}
+    pick(code);
+  }
+
+  /* ricerca manuale */
+  $('q').addEventListener('input', () => {
+    const v = $('q').value.trim().toLowerCase(), ul = $('sugg'); ul.textContent = '';
+    if (v.length < 2) return;
+    CAT.filter(a => a[0].toLowerCase().includes(v) || a[1].toLowerCase().includes(v)).slice(0, 8).forEach(a => {
+      const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('b');
+      s.textContent = a[0]; b.append(s, document.createElement('br'), document.createTextNode(a[1]));
+      b.onclick = () => { $('q').value = ''; ul.textContent = ''; pick(a[0]); };
+      li.append(b); ul.append(li);
+    });
+  });
+
+  /* articolo */
+  const ub = () => ['u1','u2','u3'].map(k => String($(k).value).trim());
+  const ubOk = () => ub().every(v => /^\d{1,3}$/.test(v));
+  function upd(){ const v = parseFloat(String($('qty').value).replace(',', '.')); $('save').disabled = busy || !(v >= 0) || !ubOk() || !operatore; }
+  function pick(code){
+    pauseCam(); $('undoBar').hidden = true;
+    const a = byCode.get(code);
+    cur = a || { code, desc:'Articolo non in elenco', um:'', sot:null };
+    note(a ? '' : 'Codice ' + code + ' non presente nel foglio Inventario: verrà salvato solo nel foglio Conteggi.', !a);
+    $('aCode').textContent = cur.code; $('aDesc').textContent = cur.desc;
+    $('aSot').textContent = cur.sot == null ? '–' : fmt(cur.sot); $('aUm').textContent = cur.um || '–';
+    $('aTot').textContent = '…';
+    run('getTotale', cur.code).then(t => { if (cur && cur.code === code) $('aTot').textContent = fmt(t.totale); }).catch(() => {});
+    $('qty').value = ''; ['u1','u2','u3'].forEach((k, i) => $(k).value = lastUb[i] || '');
+    $('art').hidden = false; upd();
+    $('art').scrollIntoView({ behavior:'smooth', block:'start' });
+    setTimeout(() => $('qty').focus(), 250);
+  }
+  function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
+  $('cancel').onclick = () => { note(''); closeArt(); };
+  ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
+  $('plus').onclick = () => { $('qty').value = (parseFloat($('qty').value) || 0) + 1; upd(); };
+  $('minus').onclick = () => { $('qty').value = Math.max(0, (parseFloat($('qty').value) || 0) - 1); upd(); };
+  $('save').onclick = () => {
+    if (!cur) return;
+    if (!operatore){ askName(); return; }
+    const v = parseFloat(String($('qty').value).replace(',', '.'));
+    const u = ub(); busy = true; upd(); $('save').textContent = 'Salvataggio…';
+    const c = cur;
+    run('salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore })
+      .then(r => {
+        lastUb = u; store.set('ub', u.join('-'));
+        lastSaved = { id:r.id, txt: fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ' in ' + u.join('-') + ' (totale ' + fmt(r.totale) + ')' };
+        note(''); $('undoTxt').textContent = 'Inviato: ' + lastSaved.txt + '.'; $('undoBtn').disabled = false; $('undoBar').hidden = false;
+        closeArt(); refreshUltimi();
+      })
+      .catch(e => note('Salvataggio non riuscito, riprova. ' + (e && e.message ? e.message : ''), true))
+      .finally(() => { busy = false; $('save').textContent = 'Salva conteggio'; upd(); });
+  };
+
+  /* annulla */
+  function undo(id, btn, onDone){
+    btn.disabled = true;
+    run('annullaConteggio', id).then(r => {
+      note(r.ok ? 'Invio annullato.' : 'Conteggio già annullato.');
+      if (lastSaved && lastSaved.id === id){ lastSaved = null; $('undoBar').hidden = true; }
+      refreshUltimi();
+    }).catch(() => { btn.disabled = false; btn.textContent = 'Non riuscito, riprova'; });
+  }
+  $('undoBtn').onclick = () => { if (lastSaved) undo(lastSaved.id, $('undoBtn')); };
+
+  /* ultimo sparato + miei ultimi invii */
+  function refreshUltimi(){
+    run('getUltimi', operatore).then(d => {
+      const l = d.ultimo; $('last').hidden = !l;
+      if (l){ $('lCode').textContent = l.codice + ' – ' + (l.articolo || '');
+        $('lInfo').textContent = fmt(l.pezzi) + ' pz · ubic. ' + l.ubic + ' · ' + (l.operatore || '') + ' · ' + l.quando;
+        $('last').onclick = () => pick(l.codice); }
+      const ul = $('mine'); ul.textContent = ''; $('mineBox').hidden = !d.miei.length;
+      d.miei.forEach(e => {
+        const li = document.createElement('li'), dv = document.createElement('div'), b = document.createElement('b');
+        b.textContent = e.codice; dv.append(b, document.createTextNode(fmt(e.pezzi) + ' · ubic. ' + e.ubic + ' · ' + e.quando));
+        const btn = document.createElement('button'); btn.textContent = 'Annulla'; let armed = false;
+        btn.onclick = () => { if (!armed){ armed = true; btn.textContent = 'Conferma'; setTimeout(() => { armed = false; if (!btn.disabled) btn.textContent = 'Annulla'; }, 3000); return; } undo(e.id, btn); };
+        li.append(dv, btn); ul.append(li);
+      });
+    }).catch(() => {});
+  }
+  refreshUltimi(); setInterval(() => { if (!document.hidden) refreshUltimi(); }, 30000);
+  startCam();
+})();
+</script>
+</body>
+</html>
