@@ -41,6 +41,11 @@ input{font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:
 #save{flex:2;min-height:56px;font-size:18px;background:var(--red);color:#fff;border-color:var(--red)}
 #save:disabled{opacity:.45}
 #cancel{flex:1}
+#dupBox{border:2px solid var(--red);border-radius:12px;padding:10px 12px;margin:10px 0;background:#fff4f4}
+#dupBox p{margin:0 0 8px}
+#dupBox button{width:100%;margin-top:6px}
+#seen{font-size:13px;color:var(--mut);margin:8px 0 0}
+#seen.warn{color:var(--red);font-weight:700}
 #undoBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--grn)}
 #last{border:2px solid var(--y);border-radius:12px;padding:10px 12px;margin:12px 0;background:var(--soft)}
 #last small{display:block;font-size:12px;color:var(--mut)}
@@ -85,6 +90,13 @@ h2{font-size:17px;margin:18px 0 6px}
       <label><input id="u1" type="number" inputmode="numeric" min="0"><span>cantilever</span></label><b>-</b>
       <label><input id="u2" type="number" inputmode="numeric" min="0"><span>colonna (sx→dx)</span></label><b>-</b>
       <label><input id="u3" type="number" inputmode="numeric" min="0"><span>riga (dal basso)</span></label>
+    </div>
+    <div id="seen"></div>
+    <div id="dupBox" hidden>
+      <p id="dupTxt"></p>
+      <button id="dupRepl" style="background:var(--red);color:#fff;border-color:var(--red)">Sostituisci il conteggio precedente</button>
+      <button id="dupAdd">Aggiungi ai pezzi già contati</button>
+      <button id="dupNo">Annulla, non salvare</button>
     </div>
     <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
   </div>
@@ -216,7 +228,24 @@ h2{font-size:17px;margin:18px 0 6px}
   /* articolo */
   const ub = () => ['u1','u2','u3'].map(k => String($(k).value).trim());
   const ubOk = () => ub().every(v => /^\d{1,3}$/.test(v));
-  function upd(){ const v = parseFloat(String($('qty').value).replace(',', '.')); $('save').disabled = busy || !(v >= 0) || !ubOk() || !operatore; }
+  const ukey = u => u.map(x => String(Number(x))).join('-');
+  function upd(){
+    const v = parseFloat(String($('qty').value).replace(',', '.'));
+    $('save').disabled = busy || !(v >= 0) || !ubOk() || !operatore || !$('dupBox').hidden;
+    showSeen();
+  }
+  function showSeen(){
+    const s = $('seen'); const dett = (cur && cur.dett) || [];
+    if (!dett.length){ s.textContent = ''; s.className = ''; return; }
+    const here = ubOk() ? dett.filter(x => x.ubic === ukey(ub())) : [];
+    if (here.length){
+      s.className = 'warn';
+      s.textContent = 'Attenzione: già contato in questa ubicazione (' + here.map(x => fmt(x.pezzi) + ' pz da ' + (x.operatore || '?') + ' il ' + x.quando).join('; ') + ').';
+    } else {
+      s.className = '';
+      s.textContent = 'Già contato in: ' + dett.map(x => x.ubic + ' (' + fmt(x.pezzi) + ')').join(', ');
+    }
+  }
   function pick(code){
     pauseCam(); $('undoBar').hidden = true;
     const a = byCode.get(code);
@@ -225,7 +254,8 @@ h2{font-size:17px;margin:18px 0 6px}
     $('aCode').textContent = cur.code; $('aDesc').textContent = cur.desc;
     $('aSot').textContent = cur.sot == null ? '–' : fmt(cur.sot); $('aUm').textContent = cur.um || '–';
     $('aTot').textContent = '…';
-    run('getTotale', cur.code).then(t => { if (cur && cur.code === code) $('aTot').textContent = fmt(t.totale); }).catch(() => {});
+    $('dupBox').hidden = true; cur.dett = [];
+    run('getTotale', cur.code).then(t => { if (cur && cur.code === code){ $('aTot').textContent = fmt(t.totale); cur.dett = t.dettagli || []; showSeen(); } }).catch(() => {});
     $('qty').value = ''; ['u1','u2','u3'].forEach((k, i) => $(k).value = lastUb[i] || '');
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'smooth', block:'start' });
@@ -236,14 +266,22 @@ h2{font-size:17px;margin:18px 0 6px}
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
   $('plus').onclick = () => { $('qty').value = (parseFloat($('qty').value) || 0) + 1; upd(); };
   $('minus').onclick = () => { $('qty').value = Math.max(0, (parseFloat($('qty').value) || 0) - 1); upd(); };
-  $('save').onclick = () => {
+  $('dupNo').onclick = () => { $('dupBox').hidden = true; upd(); };
+  $('dupRepl').onclick = () => { $('dupBox').hidden = true; save('sostituisci'); };
+  $('dupAdd').onclick = () => { $('dupBox').hidden = true; save('aggiungi'); };
+  $('save').onclick = () => save('');
+  function save(modo){
     if (!cur) return;
     if (!operatore){ askName(); return; }
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     const u = ub(); busy = true; upd(); $('save').textContent = 'Salvataggio…';
     const c = cur;
-    run('salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore })
+    run('salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo })
       .then(r => {
+        if (r.duplicato){
+          $('dupTxt').textContent = 'Questo articolo è già stato contato in ' + u.join('-') + ': ' + r.dettagli.map(x => fmt(x.pezzi) + ' pz da ' + (x.operatore || '?') + ' il ' + x.quando).join('; ') + '. Cosa vuoi fare?';
+          $('dupBox').hidden = false; return;
+        }
         lastUb = u; store.set('ub', u.join('-'));
         lastSaved = { id:r.id, txt: fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ' in ' + u.join('-') + ' (totale ' + fmt(r.totale) + ')' };
         note(''); $('undoTxt').textContent = 'Inviato: ' + lastSaved.txt + '.'; $('undoBtn').disabled = false; $('undoBar').hidden = false;
@@ -251,7 +289,7 @@ h2{font-size:17px;margin:18px 0 6px}
       })
       .catch(e => note('Salvataggio non riuscito, riprova. ' + (e && e.message ? e.message : ''), true))
       .finally(() => { busy = false; $('save').textContent = 'Salva conteggio'; upd(); });
-  };
+  }
 
   /* annulla */
   function undo(id, btn, onDone){
