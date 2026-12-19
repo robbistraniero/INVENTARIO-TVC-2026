@@ -90,10 +90,11 @@ h2{font-size:17px;margin:18px 0 6px}
     <label id="photoBtn" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Foto del QR<input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
   </div>
   <div style="display:flex;gap:8px;margin-top:8px">
-    <label id="aiBtn" style="flex:3;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:10px;border:0;background:#ff6a1a;color:#1c0a00;font-weight:700;cursor:pointer">Riconosci prodotto (foto)<input id="aiPhoto" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    <button id="aiSnap" style="flex:3;min-height:52px;border:0;background:#ff6a1a;color:#1c0a00">Riconosci prodotto</button>
+    <input id="aiPhoto" type="file" accept="image/*" capture="environment" hidden>
     <label style="flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Galleria<input id="aiGal" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
   </div>
-  <p style="font-size:13px;color:var(--mut);margin:6px 0 0">Inquadra da vicino l'etichetta o le scritte incise. Per le misure, appoggia accanto un metro o un calibro.</p>
+  <p style="font-size:13px;color:var(--mut);margin:6px 0 0">Inquadra il prodotto o la sua etichetta nel riquadro qui sopra e premi "Riconosci prodotto". Per le misure, appoggia accanto un metro o un calibro.</p>
   <div id="aiBox" hidden><p id="aiRead"></p><ul id="aiList"></ul></div>
   <div id="readerFile" hidden></div>
   <input id="q" type="search" placeholder="…oppure cerca codice, parole o misure" autocomplete="off" style="margin-top:10px">
@@ -368,6 +369,16 @@ var RIC = (function () {
     } catch(e){ note('Riconoscimento non riuscito. ' + (e && e.message ? e.message : ''), true); }
   }
   ['aiPhoto','aiGal'].forEach(k => $(k).addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) riconosci(f); }));
+  // Foto dal riquadro della fotocamera dell'app (sempre la posteriore, senza aprire altre app)
+  $('aiSnap').onclick = () => {
+    const v = document.querySelector('#reader video');
+    if (!v || !v.videoWidth || v.paused || v.readyState < 2){ $('aiPhoto').click(); return; }
+    const s = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(v.videoWidth * s); cv.height = Math.round(v.videoHeight * s);
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
+    cv.toBlob(b => { if (b) riconosci(b); else $('aiPhoto').click(); }, 'image/jpeg', 0.9);
+  };
 
   $('photo').addEventListener('change', async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
