@@ -316,6 +316,7 @@ var RIC = (function () {
     return main.id;
   }
   async function startCam(){
+    if (document.hidden) return;
     $('camBtn').hidden = true; $('camMsg').textContent = 'Avvio fotocamera…';
     if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
     try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
@@ -380,7 +381,23 @@ var RIC = (function () {
   });
   $('camBtn').onclick = startCam;
   function pauseCam(){ try { if (scanner && scanner.getState && scanner.getState() === 2) scanner.pause(true); } catch(e){} }
-  function resumeCam(){ try { if (scanner && scanner.getState && scanner.getState() === 3) scanner.resume(); } catch(e){} }
+  function resumeCam(){
+    try {
+      if (document.hidden) return;
+      const st = scanner && scanner.getState ? scanner.getState() : 0;
+      if (st === 3) scanner.resume(); else if (st !== 2) startCam();
+    } catch(e){}
+  }
+  // Risparmio batteria: fotocamera spenta quando si passa a un'altra app o si blocca lo schermo
+  async function stopCam(){
+    try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
+    $('camMsg').textContent = 'Fotocamera spenta per risparmiare batteria.';
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopCam();
+    else if ($('art').hidden) startCam();   // con un articolo aperto riparte alla chiusura
+  });
+  window.addEventListener('pagehide', stopCam);
   function onScan(txt){
     if (busy || !$('art').hidden) return;
     const code = codeFrom(txt);
