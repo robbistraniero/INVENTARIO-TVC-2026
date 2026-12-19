@@ -87,7 +87,7 @@ h2{font-size:17px;margin:18px 0 6px}
   <p id="camMsg">Avvio fotocamera…</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button id="camBtn" hidden>Riavvia fotocamera</button>
-    <label id="photoBtn" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Foto del QR<input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    <input id="photo" type="file" accept="image/*" capture="environment" hidden>
   </div>
   <div style="display:flex;gap:8px;margin-top:8px">
     <button id="aiSnap" style="flex:3;min-height:52px;border:0;background:#ff6a1a;color:#1c0a00">Riconosci prodotto</button>
@@ -302,7 +302,7 @@ var RIC = (function () {
   function errText(e){ return (e && (e.name || '')) + ' ' + (e && e.message ? e.message : String(e || '')); }
   function camFail(e){
     const t = errText(e);
-    let hint = 'Usa "Foto del QR" o cerca il codice a mano.';
+    let hint = 'Usa "Galleria" o cerca il codice a mano.';
     if (/NotAllowed|Permission/i.test(t)) hint = 'Il permesso fotocamera è negato: tocca il lucchetto accanto all\'indirizzo › Autorizzazioni › Fotocamera › Consenti, poi "Riavvia fotocamera".';
     else if (/NotReadable|Could not start|TrackStart/i.test(t)) hint = 'La fotocamera è occupata da un\'altra app: chiudila e premi "Riavvia fotocamera".';
     else if (/NotFound|Overconstrained/i.test(t)) hint = 'Nessuna fotocamera posteriore trovata: premi "Riavvia fotocamera".';
