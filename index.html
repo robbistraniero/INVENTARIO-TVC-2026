@@ -444,7 +444,7 @@ var RIC = (function () {
           $('movWarn').textContent = 'Articolo non ancora inventariato: il movimento viene registrato, ma la giacenza sarà nota solo dopo il conteggio.'; }
       }
     }).catch(() => {});
-    $('qty').value = ''; ['u1','u2','u3'].forEach((k, i) => $(k).value = lastUb[i] || '');
+    $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'smooth', block:'start' });
     setTimeout(() => $('qty').focus(), 250);
