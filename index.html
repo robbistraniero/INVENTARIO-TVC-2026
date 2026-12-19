@@ -75,6 +75,8 @@ h2{font-size:17px;margin:18px 0 6px}
 #mine li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0;font-size:14px}
 #mine li div{flex:1}
 #mine li b{display:block;overflow-wrap:anywhere}
+#mine li b.riga1{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mine li b.riga1 strong{font-weight:700}
 #nameBox{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 #nameBox div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}
 [hidden]{display:none!important}
@@ -535,6 +537,13 @@ var RIC = (function () {
   $('undoBtn').onclick = () => { if (lastSaved) undo(lastSaved.id, $('undoBtn')); };
 
   /* ultimo sparato + miei ultimi invii */
+  // Codice in grassetto + descrizione sulla stessa riga, troncata con "…" se troppo lunga
+  function rigaCodice(el, e){
+    el.className = 'riga1'; el.textContent = '';
+    const c = document.createElement('strong'); c.textContent = e.codice;
+    const desc = e.articolo || (byCode.get(e.codice) || {}).desc || '';
+    el.append(c, document.createTextNode(desc ? ' – ' + desc : ''));
+  }
   function refreshUltimi(){
     if (mode !== 'inv') return refreshMov();
     run('getUltimi', operatore).then(d => {
@@ -545,7 +554,7 @@ var RIC = (function () {
       const ul = $('mine'); ul.textContent = ''; $('mineBox').hidden = !d.miei.length;
       d.miei.forEach(e => {
         const li = document.createElement('li'), dv = document.createElement('div'), b = document.createElement('b');
-        b.textContent = e.codice; dv.append(b, document.createTextNode(fmt(e.pezzi) + ' · ubic. ' + e.ubic + ' · ' + e.quando));
+        rigaCodice(b, e); dv.append(b, document.createTextNode(fmt(e.pezzi) + ' pz · ubic. ' + e.ubic + ' · ' + e.quando));
         const btn = document.createElement('button'); btn.textContent = 'Annulla'; let armed = false;
         btn.onclick = () => { if (!armed){ armed = true; btn.textContent = 'Conferma'; setTimeout(() => { armed = false; if (!btn.disabled) btn.textContent = 'Annulla'; }, 3000); return; } undo(e.id, btn); };
         li.append(dv, btn); ul.append(li);
@@ -574,12 +583,12 @@ var RIC = (function () {
     run('getUltimiMov', operatore).then(d => {
       const l = d.ultimo; $('last').hidden = !l;
       if (l){ $('lCode').textContent = l.codice + ' – ' + (l.articolo || '');
-        $('lInfo').textContent = l.tipo + ' ' + fmt(l.qta) + ' · ' + (l.operatore || '') + ' · ' + l.quando;
+        $('lInfo').textContent = l.tipo + ' ' + fmt(l.qta) + ' pz · ' + (l.operatore || '') + ' · ' + l.quando;
         $('last').onclick = () => pick(l.codice); }
       const ul = $('mine'); ul.textContent = ''; $('mineBox').hidden = !d.miei.length;
       d.miei.forEach(e => {
         const li = document.createElement('li'), dv = document.createElement('div'), b = document.createElement('b');
-        b.textContent = e.codice; dv.append(b, document.createTextNode(e.tipo + ' ' + fmt(e.qta) + ' · ' + e.quando));
+        rigaCodice(b, e); dv.append(b, document.createTextNode(e.tipo + ' ' + fmt(e.qta) + ' pz · ' + e.quando));
         const btn = document.createElement('button'); btn.textContent = 'Annulla'; let armed = false;
         btn.onclick = () => { if (!armed){ armed = true; btn.textContent = 'Conferma'; setTimeout(() => { armed = false; if (!btn.disabled) btn.textContent = 'Annulla'; }, 3000); return; } undo(e.id, btn); };
         li.append(dv, btn); ul.append(li);
