@@ -57,6 +57,8 @@ input{font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:
 #aiList{list-style:none;margin:0;padding:0}
 #aiList button{width:100%;text-align:left;font-weight:400;margin-top:6px;background:#fff;padding:8px 12px}
 #aiList b{display:block}
+#aiList h3{font-size:15px;margin:10px 0 2px}
+#aiList button.top{border:3px solid #ff6a1a;font-size:17px}
 #undoBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--grn)}
 #last{border:2px solid var(--y);border-radius:12px;padding:10px 12px;margin:12px 0;background:var(--soft)}
 #last small{display:block;font-size:12px;color:var(--mut)}
@@ -81,10 +83,14 @@ h2{font-size:17px;margin:18px 0 6px}
     <button id="camBtn" hidden>Riavvia fotocamera</button>
     <label id="photoBtn" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Foto del QR<input id="photo" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
   </div>
-  <label id="aiBtn" style="display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:8px;border-radius:10px;border:2px solid var(--ink);background:#fff;font-weight:700;cursor:pointer">Riconosci prodotto (foto)<input id="aiPhoto" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <label id="aiBtn" style="flex:3;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:10px;border:0;background:#ff6a1a;color:#1c0a00;font-weight:700;cursor:pointer">Riconosci prodotto (foto)<input id="aiPhoto" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    <label style="flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Galleria<input id="aiGal" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  </div>
+  <p style="font-size:13px;color:var(--mut);margin:6px 0 0">Inquadra da vicino l'etichetta o le scritte incise. Per le misure, appoggia accanto un metro o un calibro.</p>
   <div id="aiBox" hidden><p id="aiRead"></p><ul id="aiList"></ul></div>
   <div id="readerFile" hidden></div>
-  <input id="q" type="search" placeholder="…oppure cerca codice o descrizione" autocomplete="off" style="margin-top:10px">
+  <input id="q" type="search" placeholder="…oppure cerca codice, parole o misure" autocomplete="off" style="margin-top:10px">
   <ul id="sugg"></ul>
   <div id="note" class="msg" hidden></div>
   <div id="undoBar" class="msg" hidden><span id="undoTxt"></span><button id="undoBtn">Annulla questo invio</button></div>
@@ -130,12 +136,107 @@ h2{font-size:17px;margin:18px 0 6px}
 
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
+/* ---------- motore di ricerca articoli (ricavato dalla versione di Mauro) ---------- */
+var RIC = (function () {
+  const up = s => String(s == null ? '' : s).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d),(?=\d)/g, '$1.');
+  const compact = s => up(s).replace(/[^A-Z0-9]/g, '');
+  const fold = s => s.replace(/O/g, '0').replace(/[IL]/g, '1');
+  const nozero = s => s.replace(/([A-Z])0+(?=\d)/g, '$1');
+  const stem = w => w.length > 4 && /[AEIO]$/.test(w) ? w.slice(0, -1) : w;
+  const STOP = new Set('PER CON DEL DELLA DEI IN DI DA AD UN UNA IL LA LO LE MM CM MT NR PZ ART'.split(' '));
+  const words = s => Array.from(new Set((up(s).match(/[A-Z0-9]*[A-Z][A-Z0-9]*/g) || [])
+    .filter(w => w.length > 1 && !STOP.has(w) && !/^\d+(MM|CM|MT)$/.test(w) && !/^\d*X\d+$/.test(w)).map(stem)));
+  const nums = s => Array.from(new Set((up(s).match(/\d+(?:\.\d+)?/g) || []).map(Number)));
+  const tuples = s => (up(s).match(/\d+(?:\.\d+)?(?:\s*(?:MM)?\s*X\s*\d+(?:\.\d+)?)+/g) || []).map(t => t.match(/\d+(?:\.\d+)?/g).map(Number).join('x'));
+  const tail = c => { const m = c.match(/^[A-Z]-[A-Z0-9]{3}-(?:[A-Z]-)?(?:\d{5}-)?(.+)$/); return m ? m[1] : c; };
+
+  function indice(rows) {   // rows: [[codice, descrizione], ...]
+    const DF = new Map();
+    const L = rows.map(([c, d], i) => {
+      d = String(d || ''); c = String(c);
+      const t = compact(tail(c));
+      const w = new Set(words(d.replace(/^M\. ?LUC\./i, 'MOLA LUCIDANTE LUC ').replace(/^M\. /, 'MOLA ') + ' ' + tail(c)));
+      const n = new Set(nums(d));
+      w.forEach(x => DF.set(x, (DF.get(x) || 0) + 1)); n.forEach(x => DF.set('#' + x, (DF.get('#' + x) || 0) + 1));
+      return { i, c, d, cc: compact(c), dd: compact(d), full: fold(compact(c)), t: fold(t), tz: fold(nozero(t)), dc: fold(compact(d)),
+        dt: (up(d).match(/[A-Z0-9][A-Z0-9.\/-]*/g) || []).map(x => fold(x.replace(/[^A-Z0-9]/g, ''))).filter(x => x.length > 4),
+        w, wa: Array.from(w), n, tp: tuples(d) };
+    });
+    return { L, DF };
+  }
+  function near(a, b) {
+    if (Math.abs(a.length - b.length) > 1 || a === b) return a === b;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    let x = a.length - 1, y = b.length - 1; while (x >= i && y >= i && a[x] === b[y]) { x--; y--; }
+    return x - i < 1 && y - i < 1;
+  }
+  function codeScore(r, q) {
+    const f = q.f, n = f.length;
+    if (f === r.full) return 130; if (f === r.t && n > 2) return n > 4 ? 110 : 60; if (n < 4) return 0;
+    if (r.dt.indexOf(f) >= 0) return n > 4 ? 95 : 50;
+    if (q.z === r.tz) return 85;
+    if (n > 5 && r.t.length > 5 && f.startsWith(r.t)) return 88 * Math.min(1, .5 + r.t.length / n / 2);
+    if (n > 5 && r.full.endsWith(f)) return 85;
+    if (n > 4 && r.t.indexOf(f) >= 0) return 45 + 35 * n / r.t.length;
+    if (n > 5 && r.dc.indexOf(f) >= 0) return 60;
+    if (r.t.length > 5 && f.indexOf(r.t) >= 0) return 62;
+    if (n > 6 && (near(f, r.t) || r.dt.some(x => near(f, x)))) return 58;
+    return 0;
+  }
+  /** Ricerca pesata su codici, parole e misure. Restituisce [{r, s, cs}] */
+  function cerca(IX, o, max) {
+    const L = IX.L, DF = IX.DF, idf = k => Math.log(1 + L.length / (1 + (DF.get(k) || 0)));
+    const codici = o.codici || [], testo = o.testo || '', misure = o.misure || '';
+    const Q = Array.from(new Set(codici.map(compact))).filter(x => !/^D?\d{1,4}(X\d+)*(MM|CM)?$/.test(x))
+      .filter(x => x.length > 2 && /\d/.test(x) || x.length > 4).map(x => ({ f: fold(x), z: fold(nozero(x)) }));
+    const W = words(testo).slice(0, 40), N = nums(misure).slice(0, 16), T = tuples(misure);
+    const wi = W.map(w => idf(w)), ni = N.map(x => idf('#' + x));
+    const ws = wi.reduce((a, b) => a + b, 0) || 1, ns = ni.reduce((a, b) => a + b, 0) || 1;
+    const out = [];
+    for (const r of L) {
+      let cs = 0; for (const q of Q) cs = Math.max(cs, codeScore(r, q));
+      let w = 0; W.forEach((x, k) => { if (r.w.has(x)) w += wi[k]; else if (x.length > 3 && r.wa.some(y => y.length > 2 && (y.startsWith(x) || x.startsWith(y) && y.length > 3))) w += wi[k] * .7; });
+      let n = 0; N.forEach((x, k) => { if (r.n.has(x)) n += ni[k]; });
+      let t = 0; for (const a of T) for (const b of r.tp) { if (a === b) t = Math.max(t, 20); else if (b.startsWith(a + 'x') || a.startsWith(b + 'x')) t = Math.max(t, 12); }
+      const s = cs + 45 * w / ws + 35 * n / ns + t;
+      if (s > 6) out.push({ r, s, cs });
+    }
+    return out.sort((a, b) => b.s - a.s || a.r.i - b.r.i).slice(0, max || 40);
+  }
+  const cercaLibera = (IX, q) => cerca(IX, { codici: [q].concat(q.split(/\s+/)), testo: q, misure: q }, 30).map(x => x.r);
+  /** Pezzo di codice: ogni parola nel codice o nella descrizione, almeno una nel codice */
+  function cercaCodice(IX, q) {
+    const T = Array.from(new Set(q.split(/\s+/).map(compact).filter(Boolean))); if (!T.length) return [];
+    const all = compact(q), out = [];
+    for (const r of IX.L) {
+      let inC = 0, ok = true, pos = 0; const one = all.length > 1 && r.cc.indexOf(all) >= 0;
+      if (!one) for (const t of T) {
+        const i = r.cc.indexOf(t); if (i >= 0) { inC++; pos += i; continue; }
+        const st = t.length > 4 && /[AEIO]$/.test(t) ? t.slice(0, -1) : t;
+        if (t.length < 3 || r.dd.indexOf(st) < 0) { ok = false; break; }
+      }
+      if (one) { inC = T.length + 1; pos = r.cc.indexOf(all); }
+      if (!ok || !inC) continue;
+      const g = r.cc === all ? 0 : r.cc.startsWith(all) ? 1 : r.cc.endsWith(all) ? 2 : 3;
+      out.push({ r, g, inC, pos });
+    }
+    return out.sort((a, b) => a.g - b.g || b.inC - a.inC || a.pos - b.pos || a.r.c.localeCompare(b.r.c)).map(x => x.r);
+  }
+  /** Ricerca manuale: prima chi ha il testo nel codice, poi la ricerca libera */
+  function cercaManuale(IX, q) {
+    const c = cercaCodice(IX, q), h = cercaLibera(IX, q).filter(x => c.indexOf(x) < 0);
+    return c.concat(h);
+  }
+  return { indice, cerca, cercaManuale };
+})();
+</script>
+<script>
 (function(){
   const $ = id => document.getElementById(id);
   const fmt = n => (Math.round(n * 100) / 100).toLocaleString('it-IT');
   const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
-  let CAT = [], byCode = new Map(), byHash = new Map();
+  let CAT = [], byCode = new Map(), byHash = new Map(), IX = null;
   let cur = null, scanner = null, busy = false, lastUb = (store.get('ub') || '--').split('-');
   let lastSaved = null, lastScan = { code:'', t:0 };
   let operatore = store.get('operatore') || '';
@@ -177,6 +278,7 @@ h2{font-size:17px;margin:18px 0 6px}
   async function sha8(s){ const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('').slice(0,8); }
   run('getCatalogo').then(async c => {
     CAT = c; c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3] }));
+    try { IX = RIC.indice(c.map(a => [a[0], a[1]])); } catch(e){}
     try { for (const a of c) byHash.set('q' + await sha8(a[0]), a[0]); } catch(e){}
   }).catch(e => note('Elenco articoli non caricato. [Dettaglio: ' + (e && e.message ? e.message : e) + ']', true));
 
@@ -235,27 +337,29 @@ h2{font-size:17px;margin:18px 0 6px}
       img.src = url;
     });
   }
-  $('aiPhoto').addEventListener('change', async ev => {
-    const f = ev.target.files[0]; ev.target.value = '';
-    if (!f) return;
-    $('aiBox').hidden = true; note('Riconoscimento in corso… (qualche secondo)');
+  async function riconosci(f){
+    $('aiBox').hidden = true; note('Leggo scritte e misure e confronto con il catalogo… (qualche secondo)');
     try {
-      const b64 = await ridimensiona(f, 1024);
+      const b64 = await ridimensiona(f, 1600);
       const r = await run('riconosciProdotto', b64);
       note('');
-      const l = r.letto || {};
-      $('aiRead').textContent = 'Visto: ' + [l.tipo, l.marca, (l.misure || []).join(' '), (l.colori || []).join(' ')].filter(Boolean).join(' · ');
+      $('aiRead').textContent = r.letto ? 'Letto nella foto: ' + r.letto : 'Nessuna scritta leggibile: cercato dall\'aspetto.';
       const ul = $('aiList'); ul.textContent = '';
-      if (!r.risultati.length){ const li = document.createElement('li'); li.textContent = 'Nessun articolo corrispondente: prova un\'altra foto (meglio l\'etichetta) o cerca a mano.'; ul.append(li); }
-      r.risultati.forEach(x => {
+      const titolo = t => { const h3 = document.createElement('h3'); h3.textContent = t; ul.append(h3); };
+      const voce = (x, top) => {
         const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('b');
+        if (top) b.className = 'top';
         s.textContent = x.codice; b.append(s, document.createTextNode(x.articolo));
         b.onclick = () => { $('aiBox').hidden = true; pick(x.codice); };
         li.append(b); ul.append(li);
-      });
+      };
+      if (!r.risultati.length){ const li = document.createElement('li'); li.textContent = 'Nessun articolo trovato: prova una foto più vicina alle scritte, oppure cerca a mano.'; ul.append(li); }
+      else if (r.certo){ titolo('Articolo trovato'); voce(r.risultati[0], true); if (r.risultati.length > 1){ titolo('Articoli simili'); r.risultati.slice(1).forEach(x => voce(x)); } }
+      else { titolo(r.nessunaSicura ? 'Nessuna corrispondenza sicura. I più simili:' : (r.risultati.length === 1 ? 'Probabile articolo: controlla' : 'Scegli l\'articolo giusto')); r.risultati.forEach(x => voce(x)); }
       $('aiBox').hidden = false; $('aiBox').scrollIntoView({ behavior:'smooth', block:'start' });
     } catch(e){ note('Riconoscimento non riuscito. ' + (e && e.message ? e.message : ''), true); }
-  });
+  }
+  ['aiPhoto','aiGal'].forEach(k => $(k).addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) riconosci(f); }));
 
   $('photo').addEventListener('change', async ev => {
     const f = ev.target.files[0]; ev.target.value = '';
@@ -282,16 +386,22 @@ h2{font-size:17px;margin:18px 0 6px}
   }
 
   /* ricerca manuale */
-  $('q').addEventListener('input', () => {
-    const v = $('q').value.trim().toLowerCase(), ul = $('sugg'); ul.textContent = '';
+  let qTimer = null;
+  $('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(cercaQ, 250); });
+  function cercaQ(){
+    const v = $('q').value.trim(), ul = $('sugg'); ul.textContent = '';
     if (v.length < 2) return;
-    CAT.filter(a => a[0].toLowerCase().includes(v) || a[1].toLowerCase().includes(v)).slice(0, 8).forEach(a => {
+    const lista = IX ? RIC.cercaManuale(IX, v).map(r => r.c)
+      : CAT.filter(a => (a[0] + ' ' + a[1]).toLowerCase().includes(v.toLowerCase())).map(a => a[0]);
+    if (!lista.length){ const li = document.createElement('li'); li.textContent = 'Nessun articolo trovato.'; ul.append(li); return; }
+    lista.slice(0, 10).forEach(code => {
+      const a = byCode.get(code); if (!a) return;
       const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('b');
-      s.textContent = a[0]; b.append(s, document.createElement('br'), document.createTextNode(a[1]));
-      b.onclick = () => { $('q').value = ''; ul.textContent = ''; pick(a[0]); };
+      s.textContent = a.code; b.append(s, document.createElement('br'), document.createTextNode(a.desc));
+      b.onclick = () => { $('q').value = ''; ul.textContent = ''; pick(a.code); };
       li.append(b); ul.append(li);
     });
-  });
+  }
 
   /* articolo */
   const ub = () => ['u1','u2','u3'].map(k => String($(k).value).trim());
