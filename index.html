@@ -2,14 +2,15 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<title>MAGAZZINO Tecnovati.com</title>
+<title>MAGAZZINO Tecnovati</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--y:#f5cf2e;--ink:#141414;--mut:#5d5d5d;--line:#dcdcdc;--soft:#f4f4f2;--red:#c8202a;--grn:#1b7a3c}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
 header{background:var(--y);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-header h1{font-size:20px;margin:0}
+header h1{font-size:clamp(15px,4.6vw,20px);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
 header button{min-height:36px;font-size:13px}
 main{max-width:560px;margin:0 auto;padding:12px 16px 40px}
 button,input{font:inherit}
@@ -79,7 +80,7 @@ h2{font-size:17px;margin:18px 0 6px}
 </style>
 </head>
 <body>
-<header><h1>MAGAZZINO Tecnovati.com</h1><button id="who">Operatore</button></header>
+<header><h1>MAGAZZINO Tecnovati</h1><button id="who">Operatore</button></header>
 <div id="modes"><button data-m="inv">Inventario</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button></div>
 <main>
   <div id="reader"></div>
@@ -109,7 +110,7 @@ h2{font-size:17px;margin:18px 0 6px}
       <div><span>Unità</span><b id="aUm">–</b></div>
     </div>
     <div class="n" id="qtyL">Pezzi contati qui</div>
-    <div class="qrow"><button id="minus">−</button><input id="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"><button id="plus">+</button></div>
+    <div class="qrow"><button id="minus">−</button><input id="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="" autocomplete="off"><button id="plus">+</button></div>
     <div id="invOnly">
     <div class="n">Ubicazione (obbligatoria)</div>
     <div class="ub">
@@ -470,7 +471,8 @@ var RIC = (function () {
     $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'smooth', block:'start' });
-    setTimeout(() => $('qty').focus(), 250);
+    try { $('qty').focus({ preventScroll: true }); } catch(e){}   // subito: dopo un tocco apre anche la tastiera
+    setTimeout(() => { try { $('qty').focus({ preventScroll: true }); } catch(e){} }, 300);
   }
   function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
   $('cancel').onclick = () => { note(''); closeArt(); };
