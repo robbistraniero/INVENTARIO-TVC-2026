@@ -28,7 +28,7 @@ input{font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:
 #reader video{position:absolute!important;inset:0;width:100%!important;height:100%!important;object-fit:cover}
 #reader canvas{display:none!important}
 #reader::before{content:"Inquadra QR o PRODOTTO";position:absolute;left:10px;top:8px;z-index:3;color:#dfff00;font:700 15px/1.2 Arial,Helvetica,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none}
-#reader::after{content:"";position:absolute;left:50%;top:50%;height:80%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #dfff00;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none;z-index:2}
+#reader::after{content:"";position:absolute;left:50%;top:50%;height:74%;aspect-ratio:1;transform:translate(-50%,-50%);top:calc(50% + 14px);border:3px solid #dfff00;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none;z-index:2}
 #camMsg{text-align:center}
 #camMsg:empty{display:none}
 #camMsg{font-size:14px;color:var(--mut);margin:6px 0}
@@ -88,6 +88,16 @@ h2{font-size:17px;margin:18px 0 6px}
 #nameBox{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 #nameBox div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}
 [hidden]{display:none!important}
+#busyOv{position:fixed;inset:0;z-index:50;background:rgba(255,255,255,.95);display:flex;align-items:center;justify-content:center}
+#busyOv .bx{display:flex;flex-direction:column;align-items:center;gap:10px}
+#busyOv .lg{position:relative;width:200px;height:200px;display:flex;align-items:center;justify-content:center}
+#busyOv .ring{position:absolute;inset:0;border-radius:50%;border:8px solid #eee;border-top-color:var(--y);border-right-color:var(--y);animation:gira 1s linear infinite}
+#busyOv .lg img{position:absolute;width:140px;left:50%;top:50%;transform:translate(-50%,-50%)}
+#busyOv .ghost{opacity:.15;filter:grayscale(1)}
+#busyOv .fill{clip-path:inset(0 100% 0 0);transition:clip-path .25s linear}
+#busyTxt{font-weight:700;font-size:16px;text-align:center;max-width:280px}
+#busyPct{font:700 22px Arial,Helvetica,sans-serif;color:var(--ink)}
+@keyframes gira{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -101,9 +111,8 @@ h2{font-size:17px;margin:18px 0 6px}
     <input id="photo" type="file" accept="image/*" capture="environment" hidden>
   </div>
   <div style="display:flex;gap:8px;margin-top:8px">
-    <button id="aiSnap" style="flex:3;min-height:52px;border:0;background:var(--y);color:#141414">Riconosci prodotto</button>
+    <button id="aiSnap" style="flex:1;min-height:52px;border:0;background:var(--y);color:#141414">Riconosci prodotto</button>
     <input id="aiPhoto" type="file" accept="image/*" capture="environment" hidden>
-    <label style="flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:700;cursor:pointer">Galleria<input id="aiGal" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
   </div>
   <p style="font-size:13px;color:var(--mut);margin:6px 0 0">Inquadra il prodotto o la sua etichetta nel riquadro qui sopra e premi "Riconosci prodotto". Per le misure, appoggia accanto un metro o un calibro.</p>
   <div id="aiBox" hidden><p id="aiRead"></p><ul id="aiList"></ul></div>
@@ -147,6 +156,10 @@ h2{font-size:17px;margin:18px 0 6px}
   <div id="last" hidden><small>Ultimo articolo sparato</small><b id="lCode"></b><span id="lInfo"></span></div>
   <div id="mineBox" hidden><h2>I tuoi ultimi invii</h2><ul id="mine"></ul></div>
 </main>
+<div id="busyOv" hidden><div class="bx">
+  <div class="lg"><div class="ring"></div><img class="ghost" alt="" src="data:image/png;base64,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"><img class="fill" id="busyFill" alt="" src="data:image/png;base64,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"></div>
+  <div id="busyTxt"></div><div id="busyPct">0%</div>
+</div></div>
 
 <div id="nameBox" hidden><div>
   <p style="margin-top:0"><b>Come ti chiami?</b><br>Il nome viene scritto accanto ai tuoi conteggi.</p>
@@ -288,6 +301,22 @@ var RIC = (function () {
     return req.then(r => r.json()).then(r => { if (!r.ok) throw new Error(r.error); return r.data; });
   }
 
+  /* indicatore di attesa: logo Tecnovati che si compone + percentuale */
+  let busyN = 0, busyT = null;
+  function attesa(testo, msPrevisti){
+    busyN++; const t0 = Date.now(), atteso = msPrevisti || 3000;
+    $('busyTxt').textContent = testo || 'Attendi…'; $('busyOv').hidden = false;
+    const set = p => { $('busyFill').style.clipPath = 'inset(0 ' + (100 - p) + '% 0 0)'; $('busyPct').textContent = Math.round(p) + '%'; };
+    set(0); clearInterval(busyT);
+    busyT = setInterval(() => set(95 * (1 - Math.exp(-(Date.now() - t0) / atteso))), 120);
+    return () => { busyN = Math.max(0, busyN - 1); if (busyN) return;
+      clearInterval(busyT); set(100); setTimeout(() => { if (!busyN) $('busyOv').hidden = true; }, 250); };
+  }
+  function runAttesa(testo, ms, fn, ...args){
+    const fine = attesa(testo, ms);
+    return run(fn, ...args).finally(fine);
+  }
+
   /* operatore */
   function askName(){ $('nameIn').value = operatore; $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 100); }
   $('nameOk').onclick = () => { const v = $('nameIn').value.trim(); if (!v) return; operatore = v; store.set('operatore', v); $('nameBox').hidden = true; $('who').textContent = v; refreshUltimi(); };
@@ -296,7 +325,7 @@ var RIC = (function () {
 
   /* catalogo + hash dei QR stampati (link con #q + sha1 a 8 cifre) */
   async function sha8(s){ const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('').slice(0,8); }
-  run('getCatalogo').then(async c => {
+  runAttesa('Carico l\'elenco degli articoli…', 4000, 'getCatalogo').then(async c => {
     CAT = c; c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3] }));
     try { IX = RIC.indice(c.map(a => [a[0], a[1]])); } catch(e){}
     try { for (const a of c) byHash.set('q' + await sha8(a[0]), a[0]); } catch(e){}
@@ -310,6 +339,45 @@ var RIC = (function () {
   }
 
   /* fotocamera continua */
+  // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
+  // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
+  function LettoreNativo(idBox){
+    const box = document.getElementById(idBox);
+    let stato = 1, stream = null, video = null, det = null, onOk = null, lavoro = false, giro = 0;
+    const ciclo = async () => {
+      if (stato === 1) return;
+      if (stato === 2 && !lavoro && video && video.readyState >= 2){
+        lavoro = true;
+        try { const r = await det.detect(video); if (r && r.length && stato === 2) onOk(r[0].rawValue); } catch(e){}
+        lavoro = false;
+      }
+      giro = requestAnimationFrame(ciclo);
+    };
+    this.getState = () => stato;
+    this.start = async (_cfg, _c, ok) => {
+      onOk = ok;
+      det = det || new BarcodeDetector({ formats: ['qr_code'] });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+        facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      const tr = stream.getVideoTracks()[0];
+      try { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch(e){}
+      video = document.createElement('video');
+      video.setAttribute('playsinline', ''); video.muted = true; video.autoplay = true; video.srcObject = stream;
+      box.querySelectorAll('video').forEach(v => v.remove()); box.append(video);
+      await video.play();
+      stato = 2; cancelAnimationFrame(giro); giro = requestAnimationFrame(ciclo);
+    };
+    this.pause = () => { if (stato === 2){ stato = 3; try { video.pause(); } catch(e){} } };
+    this.resume = () => { if (stato === 3){ stato = 2; try { video.play(); } catch(e){} } };
+    this.stop = async () => {
+      stato = 1; cancelAnimationFrame(giro);
+      try { stream && stream.getTracks().forEach(t => t.stop()); } catch(e){}
+      try { video && video.remove(); } catch(e){}
+      stream = null; video = null;
+    };
+  }
+  let NATIVO_QR = false;
+  const nativoPronto = (async () => { try { NATIVO_QR = 'BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code'); } catch(e){} })();
   // Riquadro orizzontale (ritagliato via CSS); il QR viene cercato in tutta l'immagine
   // Tutta l'immagine (niente riquadro), risoluzione alta per leggere da lontano, solo QR,
   // e lettore nativo del telefono quando c'è (Android): molto più veloce.
@@ -342,9 +410,15 @@ var RIC = (function () {
   async function startCam(){
     if (document.hidden) return;
     $('camBtn').hidden = true; $('camMsg').textContent = 'Avvio fotocamera…';
-    if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
     try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
-    scanner = scanner || new Html5Qrcode('reader', QRCFG());
+    await nativoPronto;
+    if (NATIVO_QR){
+      try { scanner = (scanner instanceof LettoreNativo) ? scanner : new LettoreNativo('reader');
+        await scanner.start(null, null, onScan); $('camMsg').textContent = ''; return;
+      } catch(e){ scanner = null; }   // se non parte, si usa il lettore classico
+    }
+    if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
+    scanner = (scanner && !(scanner instanceof LettoreNativo)) ? scanner : new Html5Qrcode('reader', QRCFG());
     try {
       await scanner.start({ facingMode: 'environment' }, CFG, onScan, () => {});
     } catch(e1){
@@ -372,7 +446,7 @@ var RIC = (function () {
     $('aiBox').hidden = true; note('Leggo scritte e misure e confronto con il catalogo… (qualche secondo)');
     try {
       const b64 = await ridimensiona(f, 1600);
-      const r = await run('riconosciProdotto', b64);
+      const r = await runAttesa('Riconosco il prodotto…', 8000, 'riconosciProdotto', b64);
       note('');
       $('aiRead').textContent = r.letto ? 'Letto nella foto: ' + r.letto : 'Nessuna scritta leggibile: cercato dall\'aspetto.';
       const ul = $('aiList'); ul.textContent = '';
@@ -390,7 +464,7 @@ var RIC = (function () {
       $('aiBox').hidden = false; $('aiBox').scrollIntoView({ behavior:'smooth', block:'start' });
     } catch(e){ note('Riconoscimento non riuscito. ' + (e && e.message ? e.message : ''), true); }
   }
-  ['aiPhoto','aiGal'].forEach(k => $(k).addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) riconosci(f); }));
+  ['aiPhoto'].forEach(k => $(k).addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) riconosci(f); }));
   // Foto dal riquadro della fotocamera dell'app (sempre la posteriore, senza aprire altre app)
   $('aiSnap').onclick = () => {
     const v = document.querySelector('#reader video');
@@ -532,7 +606,7 @@ var RIC = (function () {
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     const u = ub(); busy = true; upd(); $('save').textContent = 'Salvataggio…';
     const c = cur;
-    run('salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo })
+    runAttesa('Salvo il conteggio…', 2500, 'salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo })
       .then(r => {
         if (r.duplicato){
           $('dupTxt').textContent = 'Questo articolo è già stato contato in ' + u.join('-') + ': ' + r.dettagli.map(x => fmt(x.pezzi) + ' pz da ' + (x.operatore || '?') + ' il ' + x.quando).join('; ') + '. Cosa vuoi fare?';
@@ -550,7 +624,7 @@ var RIC = (function () {
   /* annulla */
   function undo(id, btn, onDone){
     btn.disabled = true;
-    run(String(id).charAt(0) === 'M' ? 'annullaMovimento' : 'annullaConteggio', id).then(r => {
+    runAttesa('Annullo l\'invio…', 2000, String(id).charAt(0) === 'M' ? 'annullaMovimento' : 'annullaConteggio', id).then(r => {
       note(r.ok ? 'Invio annullato.' : 'Conteggio già annullato.');
       if (lastSaved && lastSaved.id === id){ lastSaved = null; $('undoBar').hidden = true; }
       refreshUltimi();
@@ -590,7 +664,7 @@ var RIC = (function () {
     if (!(v > 0)) return;
     busy = true; upd(); $('save').textContent = 'Salvataggio…';
     const c = cur, tipo = mode === 'sca' ? 'S' : 'C', nome = tipo === 'S' ? 'Scaricati' : 'Caricati';
-    run('registraMovimento', { tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo })
+    runAttesa('Registro il movimento…', 2500, 'registraMovimento', { tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo })
       .then(r => {
         const g = r.giacenza === '' || r.giacenza == null ? 'giacenza non ancora nota (articolo da inventariare)' : 'giacenza ora ' + fmt(r.giacenza) + ' ' + (c.um || '');
         lastSaved = { id:r.id, txt: nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '') };
