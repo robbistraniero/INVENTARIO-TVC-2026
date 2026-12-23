@@ -98,6 +98,13 @@ h2{font-size:17px;margin:18px 0 6px}
 #busyTxt{font-weight:700;font-size:16px;text-align:center;max-width:280px}
 #busyPct{font:700 22px Arial,Helvetica,sans-serif;color:var(--ink)}
 @keyframes gira{to{transform:rotate(360deg)}}
+#kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 6px}
+#kp button{min-height:54px;font-size:24px;font-weight:800;background:#fff;border:1px solid var(--line)}
+#kp button.k2{background:var(--soft);font-size:20px}
+#kp #kpOk{background:var(--ink);color:#fff;font-size:18px}
+#kp #kpOk.save{background:var(--grn)}
+#art input[readonly]{caret-color:transparent;cursor:pointer}
+#art input.att{border:3px solid var(--y);box-shadow:0 0 0 2px var(--ink) inset;background:#fffbe6}
 #admBtn{width:100%;margin:8px 0 0;background:var(--ink);color:#fff}
 #admBox{position:fixed;inset:0;z-index:40;background:#fff;overflow:auto;padding:0 12px 40px}
 #admBox .top{position:sticky;top:0;background:var(--y);margin:0 -12px 10px;padding:12px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;z-index:2}
@@ -153,13 +160,13 @@ h2{font-size:17px;margin:18px 0 6px}
     <div id="invUb">
     <div class="n">Ubicazione (obbligatoria)</div>
     <div class="ub">
-      <label><input id="u1" type="number" inputmode="numeric" min="0" enterkeyhint="next"><span>cantilever</span></label><b>-</b>
-      <label><input id="u2" type="number" inputmode="numeric" min="0" enterkeyhint="next"><span>colonna (sx→dx)</span></label><b>-</b>
-      <label><input id="u3" type="number" inputmode="numeric" min="0" enterkeyhint="next"><span>riga (dal basso)</span></label>
+      <label><input id="u1" type="text" inputmode="none" readonly autocomplete="off"><span>cantilever</span></label><b>-</b>
+      <label><input id="u2" type="text" inputmode="none" readonly autocomplete="off"><span>colonna (sx→dx)</span></label><b>-</b>
+      <label><input id="u3" type="text" inputmode="none" readonly autocomplete="off"><span>riga (dal basso)</span></label>
     </div>
     </div>
     <div class="n" id="qtyL">Pezzi contati qui</div>
-    <div class="qrow"><button id="minus">−</button><input id="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="" autocomplete="off"><button id="plus">+</button></div>
+    <div class="qrow"><button id="minus">−</button><input id="qty" type="text" inputmode="none" readonly autocomplete="off"><button id="plus">+</button></div>
     <div id="invOnly">
     <div id="seen"></div>
     <div id="dupBox" hidden>
@@ -168,6 +175,12 @@ h2{font-size:17px;margin:18px 0 6px}
       <button id="dupAdd">Aggiungi ai pezzi già contati</button>
       <button id="dupNo">Annulla, non salvare</button>
     </div>
+    </div>
+    <div id="kp">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="del" class="k2">⌫</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="clr" class="k2">C</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="," class="k2">,</button>
+      <button data-k="0" style="grid-column:span 2">0</button><button data-k="ok" id="kpOk" style="grid-column:span 2">Avanti ➜</button>
     </div>
     <div id="movWarn"></div>
     <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
@@ -742,24 +755,59 @@ var RIC = (function () {
     $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'smooth', block:'start' });
-    const first = mode === 'inv' ? 'u1' : 'qty';   // inventario: prima l'ubicazione, poi i pezzi
-    try { $(first).focus({ preventScroll: true }); } catch(e){}   // subito: dopo un tocco apre anche la tastiera
-    setTimeout(() => { try { $(first).focus({ preventScroll: true }); } catch(e){} }, 300);
+    attiva(mode === 'inv' ? 'u1' : 'qty');   // inventario: prima l'ubicazione, poi i pezzi
   }
   function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
   $('cancel').onclick = () => { note(''); closeArt(); };
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
   ['u1','u2','u3'].forEach(k => $(k).addEventListener('input', () => { if (!$('dupBox').hidden){ $('dupBox').hidden = true; upd(); } }));
-  // Tocco su cantilever/colonna/riga: svuota la casella per scrivere subito il nuovo numero.
-  // Se esci senza scrivere niente, torna il numero di prima.
-  ['u1','u2','u3'].forEach(k => {
-    const el = $(k);
-    el.addEventListener('focus', () => { el.dataset.prev = el.value; el.placeholder = el.value; el.value = ''; upd(); });
-    el.addEventListener('blur', () => { if (el.value === '' && el.dataset.prev) el.value = el.dataset.prev; el.placeholder = ''; upd(); });
+  /* tastierino numerico dell'app: niente tastiera del telefono da aprire, il cursore avanza da solo */
+  // ubicazione: dopo 2 cifre passa da sola alla casella dopo (per 1 cifra: "Avanti"); pezzi: "Salva"
+  let campo = null, nuovoCampo = false;
+  const ordine = () => mode === 'inv' ? ['u1','u2','u3','qty'] : ['qty'];
+  function attiva(k){
+    ['u1','u2','u3','qty'].forEach(x => $(x).classList.toggle('att', x === k));
+    campo = k; nuovoCampo = true;
+    const ultimo = k === 'qty';
+    $('kpOk').textContent = ultimo ? (mode === 'inv' ? 'Salva ✓' : 'Registra ✓') : 'Avanti ➜';
+    $('kpOk').classList.toggle('save', ultimo);
+    $('kp').querySelector('[data-k=","]').disabled = !ultimo;
+  }
+  function cambia(k, v){ $(k).value = v; $(k).dispatchEvent(new Event('input')); }
+  function avanti(){
+    const o = ordine(), i = o.indexOf(campo);
+    if (i < o.length - 1) attiva(o[i + 1]);
+    else if (!$('save').disabled) $('save').click();
+  }
+  function tasto(t){
+    if (!campo || $('art').hidden) return;
+    try { navigator.vibrate && navigator.vibrate(15); } catch(e){}
+    const el = $(campo), ubi = campo !== 'qty';
+    let v = nuovoCampo ? '' : el.value;   // toccando una casella già piena si riscrive da capo
+    if (t === 'ok'){ nuovoCampo = false; avanti(); return; }
+    if (t === 'del'){ v = (nuovoCampo ? el.value : v).slice(0, -1); }
+    else if (t === 'clr'){ v = ''; }
+    else if (t === ','){ if (ubi || v.includes(',')) return; v = (v || '0') + ','; }
+    else {
+      if (ubi && v.length >= 3) return;
+      if (!ubi && v.replace(',', '').length >= 7) return;
+      v = (v === '0' && !ubi) ? t : v + t;
+    }
+    nuovoCampo = false; cambia(campo, v);
+    if (ubi && t >= '0' && t <= '9' && v.length >= 2) avanti();
+  }
+  $('kp').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) tasto(b.dataset.k); });
+  ['u1','u2','u3','qty'].forEach(k => $(k).addEventListener('click', () => attiva(k)));
+  // tastiera fisica (PC): cifre, virgola, cancella, Invio
+  document.addEventListener('keydown', ev => {
+    if ($('art').hidden || !campo || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && !document.activeElement.readOnly) return;
+    const m = { Backspace:'del', Delete:'clr', Enter:'ok', ',':',', '.':',' };
+    const t = /^[0-9]$/.test(ev.key) ? ev.key : m[ev.key];
+    if (t){ ev.preventDefault(); tasto(t); }
   });
-  [['u1','u2'],['u2','u3'],['u3','qty']].forEach(([a,b]) => $(a).addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); $(b).focus(); } }));
-  $('plus').onclick = () => { $('qty').value = (parseFloat($('qty').value) || 0) + 1; upd(); };
-  $('minus').onclick = () => { $('qty').value = Math.max(0, (parseFloat($('qty').value) || 0) - 1); upd(); };
+  const num = v => parseFloat(String(v).replace(',', '.')) || 0, testo = n => String(Math.round(n * 1000) / 1000).replace('.', ',');
+  $('plus').onclick = () => { cambia('qty', testo(num($('qty').value) + 1)); attiva('qty'); nuovoCampo = false; };
+  $('minus').onclick = () => { cambia('qty', testo(Math.max(0, num($('qty').value) - 1))); attiva('qty'); nuovoCampo = false; };
   $('dupNo').onclick = () => { $('dupBox').hidden = true; upd(); };
   $('dupRepl').onclick = () => { $('dupBox').hidden = true; save('sostituisci'); };
   $('dupAdd').onclick = () => { $('dupBox').hidden = true; save('aggiungi'); };
