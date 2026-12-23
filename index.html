@@ -139,6 +139,7 @@ h2{font-size:17px;margin:18px 0 6px}
   <input id="q" type="search" placeholder="…oppure cerca codice, parole o misure" autocomplete="off" style="margin-top:10px">
   <ul id="sugg"></ul>
   <div id="note" class="msg" hidden></div>
+  <div id="outInfo" class="msg" hidden style="font-size:13px"></div>
   <div id="undoBar" class="msg" hidden><span id="undoTxt"></span><button id="undoBtn">Annulla questo invio</button></div>
 
   <div id="art" hidden>
@@ -345,7 +346,7 @@ var RIC = (function () {
     const req = a.length > 1500
       ? fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: fn, args }) })
       : fetch(API_URL + '?action=' + encodeURIComponent(fn) + '&args=' + encodeURIComponent(a) + '&_=' + Date.now(), { redirect: 'follow' });
-    return req.then(r => r.json()).then(r => { if (!r.ok) throw new Error(r.error); return r.data; });
+    return req.then(r => r.json()).then(r => { if (!r.ok){ const e = new Error(r.error); e.server = true; throw e; } return r.data; });
   }
 
   /* indicatore di attesa: logo Tecnovati che si compone + percentuale */
@@ -467,11 +468,31 @@ var RIC = (function () {
 
   /* catalogo + hash dei QR stampati (link con #q + sha1 a 8 cifre) */
   async function sha8(s){ const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('').slice(0,8); }
-  runAttesa('Carico l\'elenco degli articoli…', 4000, 'getCatalogo').then(async c => {
-    CAT = c; c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3] }));
+  // Elenco articoli: si usa subito la copia salvata sul telefono e si aggiorna in sottofondo
+  function usaCatalogo(c){
+    CAT = c; byCode.clear(); c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3] }));
     try { IX = RIC.indice(c.map(a => [a[0], a[1]])); } catch(e){}
-    try { for (const a of c) byHash.set('q' + await sha8(a[0]), a[0]); } catch(e){}
-  }).catch(e => note('Elenco articoli non caricato. [Dettaglio: ' + (e && e.message ? e.message : e) + ']', true));
+  }
+  async function calcolaHash(c){
+    const m = {};
+    for (let i = 0; i < c.length; i += 400){
+      const parte = c.slice(i, i + 400);
+      const h = await Promise.all(parte.map(a => sha8(a[0])));
+      parte.forEach((a, j) => m['q' + h[j]] = a[0]);
+    }
+    return m;
+  }
+  const catSalvato = store.get('cat');
+  if (catSalvato){
+    try { usaCatalogo(JSON.parse(catSalvato)); const h = JSON.parse(store.get('qh') || '{}'); Object.keys(h).forEach(k => byHash.set(k, h[k])); } catch(e){}
+  }
+  (catSalvato ? run : (fn) => runAttesa('Carico l\'elenco degli articoli…', 4000, fn))('getCatalogo').then(async c => {
+    const js = JSON.stringify(c);
+    if (js === catSalvato && byHash.size) return;
+    usaCatalogo(c);
+    try { store.set('cat', js); } catch(e){}
+    try { const h = await calcolaHash(c); byHash.clear(); Object.keys(h).forEach(k => byHash.set(k, h[k])); store.set('qh', JSON.stringify(h)); } catch(e){}
+  }).catch(e => { if (!catSalvato) note('Elenco articoli non caricato. [Dettaglio: ' + (e && e.message ? e.message : e) + ']', true); });
 
   function codeFrom(txt){
     txt = String(txt || '').trim();
@@ -710,7 +731,7 @@ var RIC = (function () {
     $('movWarn').textContent = '';
     run('getTotale', cur.code).then(t => {
       if (!(cur && cur.code === code)) return;
-      cur.dett = t.dettagli || []; cur.giac = t.giacenza;
+      cur.dett = t.dettagli || []; cur.giac = t.giacenza; cur.dettOk = true;
       if (mode === 'inv'){ $('aTot').textContent = fmt(t.totale); showSeen(); }
       else {
         $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? '?' : fmt(t.giacenza);
@@ -728,6 +749,7 @@ var RIC = (function () {
   function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
   $('cancel').onclick = () => { note(''); closeArt(); };
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
+  ['u1','u2','u3'].forEach(k => $(k).addEventListener('input', () => { if (!$('dupBox').hidden){ $('dupBox').hidden = true; upd(); } }));
   // Tocco su cantilever/colonna/riga: svuota la casella per scrivere subito il nuovo numero.
   // Se esci senza scrivere niente, torna il numero di prima.
   ['u1','u2','u3'].forEach(k => {
@@ -742,30 +764,91 @@ var RIC = (function () {
   $('dupRepl').onclick = () => { $('dupBox').hidden = true; save('sostituisci'); };
   $('dupAdd').onclick = () => { $('dupBox').hidden = true; save('aggiungi'); };
   $('save').onclick = () => mode === 'inv' ? save('') : saveMov();
+  /* invii in sottofondo: l'app non aspetta il server, gli invii partono in coda e si ritentano da soli */
+  const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(Math.ceil(n / 2)))).map(x => x.toString(16).padStart(2, '0')).join('').slice(0, n);
+  const nuovoId = mov => (mov ? 'M' + hex(7) : hex(8)) + '-' + Date.now();
+  let coda = []; try { coda = JSON.parse(store.get('outbox') || '[]'); } catch(e){ coda = []; }
+  const salvaCoda = () => store.set('outbox', JSON.stringify(coda));
+  let invioAttivo = false, attesaRete = 0;
+  const esiti = {};   // id -> funzioni da chiamare a invio riuscito
+  function statoCoda(){
+    const n = coda.length, el = $('outInfo');
+    el.hidden = !n; el.textContent = n === 1 ? '1 invio in corso…' : n + ' invii in corso…';
+    if (attesaRete) el.textContent += ' (rete assente, riprovo)';
+  }
+  function accoda(fn, dati, onOk){
+    coda.push({ fn, dati, t: Date.now() }); salvaCoda();
+    if (onOk) esiti[dati.id] = onOk;
+    statoCoda(); invia();
+  }
+  async function invia(){
+    if (invioAttivo) return; invioAttivo = true;
+    while (coda.length){
+      const x = coda[0];
+      try {
+        const r = await run(x.fn, x.dati);
+        attesaRete = 0;
+        coda.shift(); salvaCoda();
+        if (r && r.duplicato){
+          note('NON salvato ' + x.dati.codice + ' in ' + [x.dati.cant, x.dati.col, x.dati.rig].join('-') + ': già contato (' +
+            r.dettagli.map(d => fmt(d.pezzi) + ' pz da ' + (d.operatore || '?')).join('; ') + '). Riapri l\'articolo per sostituire o aggiungere.', true);
+          if (lastSaved && lastSaved.id === x.dati.id){ lastSaved = null; $('undoBar').hidden = true; }
+        } else if (esiti[x.dati.id]) { try { esiti[x.dati.id](r); } catch(e){} }
+        delete esiti[x.dati.id];
+        refreshUltimi();
+      } catch(e){
+        if (e && e.server){   // errore del server (dati non validi…): non ha senso ritentare
+          coda.shift(); salvaCoda(); delete esiti[x.dati.id];
+          note('Invio di ' + x.dati.codice + ' non riuscito: ' + e.message, true);
+        } else {              // rete assente o lenta: si riprova
+          attesaRete = Math.min((attesaRete || 1500) * 2, 30000); statoCoda();
+          await new Promise(ok => setTimeout(ok, attesaRete));
+        }
+      }
+      statoCoda();
+    }
+    invioAttivo = false;
+  }
+  window.addEventListener('online', () => { attesaRete = 0; invia(); });
+  setTimeout(() => { statoCoda(); invia(); }, 1500);   // invii rimasti in sospeso all'apertura
+
+  function mostraInviato(testo, colore){
+    note(''); $('undoBar').style.borderColor = colore || 'var(--grn)'; $('undoTxt').textContent = testo;
+    $('undoBtn').disabled = false; $('undoBar').hidden = false;
+  }
   function save(modo){
     if (!cur) return;
     if (!operatore){ askName(); return; }
     const v = parseFloat(String($('qty').value).replace(',', '.'));
-    const u = ub(); busy = true; upd(); $('save').textContent = 'Salvataggio…';
-    const c = cur;
-    runAttesa('Salvo il conteggio…', 2500, 'salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo })
-      .then(r => {
-        if (r.duplicato){
-          $('dupTxt').textContent = 'Questo articolo è già stato contato in ' + u.join('-') + ': ' + r.dettagli.map(x => fmt(x.pezzi) + ' pz da ' + (x.operatore || '?') + ' il ' + x.quando).join('; ') + '. Cosa vuoi fare?';
-          $('dupBox').hidden = false; return;
-        }
-        lastUb = u; store.set('ub', u.join('-'));
-        lastSaved = { id:r.id, txt: fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ' in ' + u.join('-') + ' (totale ' + fmt(r.totale) + ')' };
-        note(''); $('undoBar').style.borderColor = 'var(--grn)'; $('undoTxt').textContent = 'Inviato: ' + lastSaved.txt + '.'; $('undoBtn').disabled = false; $('undoBar').hidden = false;
-        closeArt(); refreshUltimi();
-      })
-      .catch(e => note('Salvataggio non riuscito, riprova. ' + (e && e.message ? e.message : ''), true))
-      .finally(() => { busy = false; $('save').textContent = MODI[mode].save; upd(); });
+    const u = ub(), c = cur;
+    // doppione nella stessa ubicazione: lo si vede già sul telefono, senza aspettare il server
+    if (!modo && c.dettOk){
+      const qui = (c.dett || []).filter(x => x.ubic === ukey(u));
+      if (qui.length){
+        $('dupTxt').textContent = 'Questo articolo è già stato contato in ' + u.join('-') + ': ' + qui.map(x => fmt(x.pezzi) + ' pz da ' + (x.operatore || '?') + ' il ' + x.quando).join('; ') + '. Cosa vuoi fare?';
+        $('dupBox').hidden = false; upd(); return;
+      }
+    }
+    const d = { id: nuovoId(false), codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo };
+    lastUb = u; store.set('ub', u.join('-'));
+    const base = fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ' in ' + u.join('-');
+    lastSaved = { id: d.id, fn: 'annullaConteggio' };
+    mostraInviato('Inviato: ' + base + ' (salvataggio…).');
+    accoda('salvaConteggio', d, r => { if (lastSaved && lastSaved.id === d.id) $('undoTxt').textContent = 'Salvato: ' + base + ' (totale ' + fmt(r.totale) + ').'; });
+    closeArt();
   }
 
   /* annulla */
   function undo(id, btn, onDone){
     btn.disabled = true;
+    const iq = coda.findIndex(x => x.dati.id === id);
+    if (iq > 0 || (iq === 0 && !invioAttivo)){   // non ancora partito: si toglie dalla coda e basta
+      coda.splice(iq, 1); salvaCoda(); delete esiti[id]; statoCoda();
+      note('Invio annullato.'); if (lastSaved && lastSaved.id === id){ lastSaved = null; $('undoBar').hidden = true; } return;
+    }
+    if (iq === 0){   // in partenza proprio ora: si annulla appena il server conferma
+      esiti[id] = () => undo(id, btn); note('Annullo appena il salvataggio è confermato…'); return;
+    }
     runAttesa('Annullo l\'invio…', 2000, String(id).charAt(0) === 'M' ? 'annullaMovimento' : 'annullaConteggio', id).then(r => {
       note(r.ok ? 'Invio annullato.' : 'Conteggio già annullato.');
       if (lastSaved && lastSaved.id === id){ lastSaved = null; $('undoBar').hidden = true; }
@@ -804,19 +887,19 @@ var RIC = (function () {
     if (!operatore){ askName(); return; }
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     if (!(v > 0)) return;
-    busy = true; upd(); $('save').textContent = 'Salvataggio…';
     const c = cur, tipo = mode === 'sca' ? 'S' : 'C', nome = tipo === 'S' ? 'Scaricati' : 'Caricati';
-    runAttesa('Registro il movimento…', 2500, 'registraMovimento', { tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo })
-      .then(r => {
-        const g = r.giacenza === '' || r.giacenza == null ? 'giacenza non ancora nota (articolo da inventariare)' : 'giacenza ora ' + fmt(r.giacenza) + ' ' + (c.um || '');
-        lastSaved = { id:r.id, txt: nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '')
-          + (r.ristampa === 'in coda' ? '. Cartellino pieno: messo in coda per la ristampa' : r.ristampa === 'inviata' ? '. Cartellino pieno: ristampa inviata a clienti@tecnovati.it' : '') };
-        note(''); $('undoTxt').textContent = lastSaved.txt + '.'; $('undoBar').style.borderColor = r.sotto ? 'var(--red)' : 'var(--grn)';
-        $('undoBtn').disabled = false; $('undoBar').hidden = false;
-        closeArt(); refreshUltimi();
-      })
-      .catch(e => note('Registrazione non riuscita, riprova. ' + (e && e.message ? e.message : ''), true))
-      .finally(() => { busy = false; $('save').textContent = MODI[mode].save; upd(); });
+    const d = { id: nuovoId(true), tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo };
+    const base = nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code;
+    lastSaved = { id: d.id, fn: 'annullaMovimento' };
+    mostraInviato(base + ' (salvataggio…).');
+    accoda('registraMovimento', d, r => {
+      const g = r.giacenza === '' || r.giacenza == null ? 'giacenza non ancora nota (articolo da inventariare)' : 'giacenza ora ' + fmt(r.giacenza) + ' ' + (c.um || '');
+      const txt = base + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '')
+        + (r.ristampa === 'in coda' ? '. Cartellino pieno: messo in coda per la ristampa' : r.ristampa === 'inviata' ? '. Cartellino pieno: ristampa inviata a clienti@tecnovati.it' : '') + '.';
+      if (lastSaved && lastSaved.id === d.id){ $('undoTxt').textContent = txt; if (r.sotto) $('undoBar').style.borderColor = 'var(--red)'; }
+      else if (r.sotto || r.ristampa) note(txt, !!r.sotto);
+    });
+    closeArt();
   }
   function refreshMov(){
     run('getUltimiMov', operatore).then(d => {
