@@ -131,7 +131,6 @@ h2{font-size:17px;margin:18px 0 6px}
 <main>
   <div id="reader"></div>
   <p id="camMsg"></p>
-  <p id="camDiag" style="font-size:11px;color:#999;margin:2px 0 0;text-align:center"></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button id="camBtn" hidden>Riavvia fotocamera</button>
     <input id="photo" type="file" accept="image/*" capture="environment" hidden>
@@ -518,7 +517,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '23.12 h17b';
+  const VERSIONE = '23.12 h17c';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -601,8 +600,14 @@ var RIC = (function () {
       DIAG.ris = video.videoWidth + 'x' + video.videoHeight;
       stato = 2; cancelAnimationFrame(giro); giro = requestAnimationFrame(ciclo);
     };
-    this.pause = () => { if (stato === 2){ stato = 3; try { video.pause(); } catch(e){} } };
-    this.resume = () => { if (stato === 3){ stato = 2; try { video.play(); } catch(e){} } };
+    // pausa = smette solo di leggere i QR; il video continua a scorrere
+    // (su iPhone mettere in pausa il video e farlo ripartire a volte lo lascia bloccato)
+    this.pause = () => { if (stato === 2) stato = 3; };
+    this.resume = () => {
+      if (stato !== 3) return;
+      stato = 2;
+      try { if (video && video.paused) video.play().catch(() => {}); } catch(e){}
+    };
     this.stop = async () => {
       stato = 1; cancelAnimationFrame(giro);
       try { stream && stream.getTracks().forEach(t => t.stop()); } catch(e){}
