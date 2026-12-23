@@ -2,13 +2,21 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MAGAZZINO Tecnovati Com</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5cf2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Magazzino">
 <style>
 :root{--y:#f5cf2e;--ink:#141414;--mut:#5d5d5d;--line:#dcdcdc;--soft:#f4f4f2;--red:#c8202a;--grn:#1b7a3c}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
-header{background:var(--y);padding:12px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+header{background:var(--y);padding:12px 12px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;gap:10px}
 header h1{font-size:clamp(12px,3.75vw,20px);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header button{white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
 header button{min-height:36px;font-size:13px}
@@ -599,6 +607,11 @@ var RIC = (function () {
   refreshUltimi(); setInterval(() => { if (!document.hidden) refreshUltimi(); }, 30000);
   startCam();
 })();
+</script>
+<script>
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});
+}
 </script>
 </body>
 </html>
