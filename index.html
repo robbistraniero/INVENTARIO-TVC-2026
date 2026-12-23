@@ -24,11 +24,11 @@ main{max-width:560px;margin:0 auto;padding:12px 16px 40px}
 button,input{font:inherit}
 button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 14px;font-weight:700;cursor:pointer}
 input{font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:10px;padding:0 12px;width:100%}
-#reader{position:relative;width:100%;height:46vw;max-height:240px;border-radius:14px;overflow:hidden;background:#000}
+#reader{position:relative;width:100%;height:62vw;max-height:330px;border-radius:14px;overflow:hidden;background:#000}
 #reader video{position:absolute!important;inset:0;width:100%!important;height:100%!important;object-fit:cover}
 #reader canvas{display:none!important}
 #reader::before{content:"Inquadra QR o PRODOTTO";position:absolute;left:10px;top:8px;z-index:3;color:#dfff00;font:700 15px/1.2 Arial,Helvetica,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none}
-#reader::after{content:"";position:absolute;left:50%;top:50%;height:72%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #dfff00;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none;z-index:2}
+#reader::after{content:"";position:absolute;left:50%;top:50%;height:80%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #dfff00;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none;z-index:2}
 #camMsg{text-align:center}
 #camMsg:empty{display:none}
 #camMsg{font-size:14px;color:var(--mut);margin:6px 0}
@@ -121,15 +121,17 @@ h2{font-size:17px;margin:18px 0 6px}
       <div class="alert"><span>Sotto scorta</span><b id="aSot">–</b></div>
       <div><span>Unità</span><b id="aUm">–</b></div>
     </div>
+    <div id="invUb">
+    <div class="n">Ubicazione (obbligatoria)</div>
+    <div class="ub">
+      <label><input id="u1" type="number" inputmode="numeric" min="0" enterkeyhint="next"><span>cantilever</span></label><b>-</b>
+      <label><input id="u2" type="number" inputmode="numeric" min="0" enterkeyhint="next"><span>colonna (sx→dx)</span></label><b>-</b>
+      <label><input id="u3" type="number" inputmode="numeric" min="0" enterkeyhint="next"><span>riga (dal basso)</span></label>
+    </div>
+    </div>
     <div class="n" id="qtyL">Pezzi contati qui</div>
     <div class="qrow"><button id="minus">−</button><input id="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="" autocomplete="off"><button id="plus">+</button></div>
     <div id="invOnly">
-    <div class="n">Ubicazione (obbligatoria)</div>
-    <div class="ub">
-      <label><input id="u1" type="number" inputmode="numeric" min="0"><span>cantilever</span></label><b>-</b>
-      <label><input id="u2" type="number" inputmode="numeric" min="0"><span>colonna (sx→dx)</span></label><b>-</b>
-      <label><input id="u3" type="number" inputmode="numeric" min="0"><span>riga (dal basso)</span></label>
-    </div>
     <div id="seen"></div>
     <div id="dupBox" hidden>
       <p id="dupTxt"></p>
@@ -255,7 +257,7 @@ var RIC = (function () {
   const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
   let CAT = [], byCode = new Map(), byHash = new Map(), IX = null;
-  let cur = null, scanner = null, busy = false, lastUb = (store.get('ub') || '--').split('-');
+  let cur = null, scanner = null, busy = false, metodo = 'Manuale', lastUb = (store.get('ub') || '--').split('-');
   let lastSaved = null, lastScan = { code:'', t:0 };
   let operatore = store.get('operatore') || '';
   let mode = store.get('mode') || 'inv';
@@ -265,10 +267,10 @@ var RIC = (function () {
   function setMode(m){
     mode = m; store.set('mode', m);
     document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-    $('invOnly').hidden = m !== 'inv';
+    $('invOnly').hidden = m !== 'inv'; $('invUb').hidden = m !== 'inv';
     $('save').textContent = MODI[m].save; $('aTotL').textContent = MODI[m].tot; $('qtyL').textContent = MODI[m].qty;
     $('undoBar').hidden = true; lastSaved = null;
-    if (!$('art').hidden && cur) pick(cur.code);
+    if (!$('art').hidden && cur) pick(cur.code, metodo);
     refreshUltimi();
   }
   document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setMode(b.dataset.m));
@@ -309,7 +311,16 @@ var RIC = (function () {
 
   /* fotocamera continua */
   // Riquadro orizzontale (ritagliato via CSS); il QR viene cercato in tutta l'immagine
-  const CFG = { fps: 10 };
+  // Tutta l'immagine (niente riquadro), risoluzione alta per leggere da lontano, solo QR,
+  // e lettore nativo del telefono quando c'è (Android): molto più veloce.
+  const NATIVO = 'BarcodeDetector' in window;   // Android: lettore nativo, regge la risoluzione piena
+  const RES = NATIVO ? { w: 1920, h: 1080 } : { w: 1280, h: 720 };   // iPhone: lettore software, meglio 720p
+  const CFG = { fps: 15, disableFlip: true,
+    videoConstraints: { facingMode: 'environment', width: { ideal: RES.w }, height: { ideal: RES.h }, advanced: [{ focusMode: 'continuous' }] } };
+  const CFG_BASE = { fps: 15, disableFlip: true };
+  const QRCFG = () => ({ verbose: false,
+    formatsToSupport: window.Html5QrcodeSupportedFormats ? [Html5QrcodeSupportedFormats.QR_CODE] : undefined,
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
   function errText(e){ return (e && (e.name || '')) + ' ' + (e && e.message ? e.message : String(e || '')); }
   function camFail(e){
     const t = errText(e);
@@ -333,14 +344,14 @@ var RIC = (function () {
     $('camBtn').hidden = true; $('camMsg').textContent = 'Avvio fotocamera…';
     if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
     try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
-    scanner = scanner || new Html5Qrcode('reader');
+    scanner = scanner || new Html5Qrcode('reader', QRCFG());
     try {
       await scanner.start({ facingMode: 'environment' }, CFG, onScan, () => {});
     } catch(e1){
       try {
         const id = pickBack(await Html5Qrcode.getCameras());
         if (!id) throw e1;
-        await scanner.start(id, CFG, onScan, () => {});
+        await scanner.start(id, CFG_BASE, onScan, () => {});
       } catch(e2){ camFail(e2 || e1); return; }
     }
     $('camMsg').textContent = '';
@@ -370,7 +381,7 @@ var RIC = (function () {
         const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('b');
         if (top) b.className = 'top';
         s.textContent = x.codice; b.append(s, document.createTextNode(x.articolo));
-        b.onclick = () => { $('aiBox').hidden = true; pick(x.codice); };
+        b.onclick = () => { $('aiBox').hidden = true; pick(x.codice, 'Foto'); };
         li.append(b); ul.append(li);
       };
       if (!r.risultati.length){ const li = document.createElement('li'); li.textContent = 'Nessun articolo trovato: prova una foto più vicina alle scritte, oppure cerca a mano.'; ul.append(li); }
@@ -428,7 +439,7 @@ var RIC = (function () {
     if (code === lastScan.code && Date.now() - lastScan.t < 2500) return;
     lastScan = { code, t: Date.now() };
     try { navigator.vibrate && navigator.vibrate(80); } catch(e){}
-    pick(code);
+    pick(code, 'QR');
   }
 
   /* ricerca manuale */
@@ -470,7 +481,8 @@ var RIC = (function () {
       s.textContent = 'Già contato in: ' + dett.map(x => x.ubic + ' (' + fmt(x.pezzi) + ')').join(', ');
     }
   }
-  function pick(code){
+  function pick(code, how){
+    metodo = how || 'Manuale';
     pauseCam(); $('undoBar').hidden = true;
     const a = byCode.get(code);
     cur = a || { code, desc:'Articolo non in elenco', um:'', sot:null };
@@ -493,8 +505,9 @@ var RIC = (function () {
     $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'smooth', block:'start' });
-    try { $('qty').focus({ preventScroll: true }); } catch(e){}   // subito: dopo un tocco apre anche la tastiera
-    setTimeout(() => { try { $('qty').focus({ preventScroll: true }); } catch(e){} }, 300);
+    const first = mode === 'inv' ? 'u1' : 'qty';   // inventario: prima l'ubicazione, poi i pezzi
+    try { $(first).focus({ preventScroll: true }); } catch(e){}   // subito: dopo un tocco apre anche la tastiera
+    setTimeout(() => { try { $(first).focus({ preventScroll: true }); } catch(e){} }, 300);
   }
   function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
   $('cancel').onclick = () => { note(''); closeArt(); };
@@ -506,6 +519,7 @@ var RIC = (function () {
     el.addEventListener('focus', () => { el.dataset.prev = el.value; el.placeholder = el.value; el.value = ''; upd(); });
     el.addEventListener('blur', () => { if (el.value === '' && el.dataset.prev) el.value = el.dataset.prev; el.placeholder = ''; upd(); });
   });
+  [['u1','u2'],['u2','u3'],['u3','qty']].forEach(([a,b]) => $(a).addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); $(b).focus(); } }));
   $('plus').onclick = () => { $('qty').value = (parseFloat($('qty').value) || 0) + 1; upd(); };
   $('minus').onclick = () => { $('qty').value = Math.max(0, (parseFloat($('qty').value) || 0) - 1); upd(); };
   $('dupNo').onclick = () => { $('dupBox').hidden = true; upd(); };
@@ -518,7 +532,7 @@ var RIC = (function () {
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     const u = ub(); busy = true; upd(); $('save').textContent = 'Salvataggio…';
     const c = cur;
-    run('salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo })
+    run('salvaConteggio', { codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo })
       .then(r => {
         if (r.duplicato){
           $('dupTxt').textContent = 'Questo articolo è già stato contato in ' + u.join('-') + ': ' + r.dettagli.map(x => fmt(x.pezzi) + ' pz da ' + (x.operatore || '?') + ' il ' + x.quando).join('; ') + '. Cosa vuoi fare?';
@@ -576,7 +590,7 @@ var RIC = (function () {
     if (!(v > 0)) return;
     busy = true; upd(); $('save').textContent = 'Salvataggio…';
     const c = cur, tipo = mode === 'sca' ? 'S' : 'C', nome = tipo === 'S' ? 'Scaricati' : 'Caricati';
-    run('registraMovimento', { tipo, codice:c.code, articolo:c.desc, qta:v, operatore })
+    run('registraMovimento', { tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo })
       .then(r => {
         const g = r.giacenza === '' || r.giacenza == null ? 'giacenza non ancora nota (articolo da inventariare)' : 'giacenza ora ' + fmt(r.giacenza) + ' ' + (c.um || '');
         lastSaved = { id:r.id, txt: nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '') };
