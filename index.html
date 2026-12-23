@@ -518,7 +518,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '23.12 h17';
+  const VERSIONE = '23.12 h17b';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -769,6 +769,10 @@ var RIC = (function () {
     if (busy || !$('art').hidden) return;
     const code = codeFrom(txt);
     if (!code){ note('QR non riconosciuto: articolo non in elenco.', true); return; }
+    if (code === bloccato.code){
+      if (Date.now() - bloccato.visto < 1500){ bloccato.visto = Date.now(); return; }
+      bloccato = { code: '', visto: 0 };
+    }
     if (code === lastScan.code && Date.now() - lastScan.t < 2500) return;
     lastScan = { code, t: Date.now() };
     try { navigator.vibrate && navigator.vibrate(80); } catch(e){}
@@ -840,7 +844,13 @@ var RIC = (function () {
     $('art').scrollIntoView({ behavior:'auto', block:'start' });
     attiva(mode === 'inv' ? 'u1' : 'qty');   // inventario: prima l'ubicazione, poi i pezzi
   }
-  function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
+  // dopo Indietro o Salva lo stesso QR, se è ancora inquadrato, non riapre l'articolo:
+  // torna leggibile solo dopo che è uscito dal riquadro per almeno 1,5 secondi
+  let bloccato = { code: '', visto: 0 };
+  function closeArt(){
+    if (cur) bloccato = { code: cur.code, visto: Date.now() };
+    $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' });
+  }
   $('cancel').onclick = () => { note(''); closeArt(); };
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
   ['u1','u2','u3'].forEach(k => $(k).addEventListener('input', () => { if (!$('dupBox').hidden){ $('dupBox').hidden = true; upd(); } }));
