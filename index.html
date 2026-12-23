@@ -101,10 +101,9 @@ h2{font-size:17px;margin:18px 0 6px}
 #kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 6px}
 #kp button{min-height:54px;font-size:24px;font-weight:800;background:#fff;border:1px solid var(--line)}
 #kp button.k2{background:var(--soft);font-size:20px}
-#kp #kpOk{background:var(--ink);color:#fff;font-size:18px}
-#kp #kpOk.save{background:var(--grn)}
 #art input[readonly]{caret-color:transparent;cursor:pointer}
-#art input.att{border:3px solid var(--y);box-shadow:0 0 0 2px var(--ink) inset;background:#fffbe6}
+#art input.att{border:3px solid var(--y);box-shadow:0 0 0 2px var(--ink) inset;background:#fffbe6;animation:lampeggia 1s step-end infinite}
+@keyframes lampeggia{50%{border-color:var(--ink)}}
 #admBtn{width:100%;margin:8px 0 0;background:var(--ink);color:#fff}
 #admBox{position:fixed;inset:0;z-index:40;background:#fff;overflow:auto;padding:0 12px 40px}
 #admBox .top{position:sticky;top:0;background:var(--y);margin:0 -12px 10px;padding:12px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;z-index:2}
@@ -140,7 +139,6 @@ h2{font-size:17px;margin:18px 0 6px}
     <button id="aiSnap" style="flex:1;min-height:52px;border:0;background:var(--y);color:#141414">Riconosci prodotto</button>
     <input id="aiPhoto" type="file" accept="image/*" capture="environment" hidden>
   </div>
-  <p style="font-size:13px;color:var(--mut);margin:6px 0 0">Inquadra il prodotto o la sua etichetta nel riquadro qui sopra e premi "Riconosci prodotto". Per le misure, appoggia accanto un metro o un calibro.</p>
   <div id="aiBox" hidden><p id="aiRead"></p><ul id="aiList"></ul></div>
   <div id="readerFile" hidden></div>
   <input id="q" type="search" placeholder="…oppure cerca codice, parole o misure" autocomplete="off" style="margin-top:10px">
@@ -180,7 +178,7 @@ h2{font-size:17px;margin:18px 0 6px}
       <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="del" class="k2">⌫</button>
       <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="clr" class="k2">C</button>
       <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="," class="k2">,</button>
-      <button data-k="0" style="grid-column:span 2">0</button><button data-k="ok" id="kpOk" style="grid-column:span 2">Avanti ➜</button>
+      <button data-k="0" style="grid-column:span 4">0</button>
     </div>
     <div id="movWarn"></div>
     <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
@@ -754,7 +752,7 @@ var RIC = (function () {
     }).catch(() => {});
     $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
     $('art').hidden = false; upd();
-    $('art').scrollIntoView({ behavior:'smooth', block:'start' });
+    $('art').scrollIntoView({ behavior:'auto', block:'start' });
     attiva(mode === 'inv' ? 'u1' : 'qty');   // inventario: prima l'ubicazione, poi i pezzi
   }
   function closeArt(){ $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' }); }
@@ -762,16 +760,17 @@ var RIC = (function () {
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
   ['u1','u2','u3'].forEach(k => $(k).addEventListener('input', () => { if (!$('dupBox').hidden){ $('dupBox').hidden = true; upd(); } }));
   /* tastierino numerico dell'app: niente tastiera del telefono da aprire, il cursore avanza da solo */
-  // ubicazione: dopo 2 cifre passa da sola alla casella dopo (per 1 cifra: "Avanti"); pezzi: "Salva"
-  let campo = null, nuovoCampo = false;
+  // ubicazione: passa da sola alla casella dopo appena il numero è completo (niente tasto Avanti).
+  // Valori massimi in magazzino: cantilever e colonna fino a 19, riga fino a 9.
+  // Così 2…9 avanzano subito, "1" aspetta la seconda cifra (1 o 10-19); per lasciare 1 si preme Avanti.
+  const MAXUB = { u1: 19, u2: 19, u3: 9 };
+  let campo = null, nuovoCampo = false, attesaUb = 0;
   const ordine = () => mode === 'inv' ? ['u1','u2','u3','qty'] : ['qty'];
   function attiva(k){
     ['u1','u2','u3','qty'].forEach(x => $(x).classList.toggle('att', x === k));
     campo = k; nuovoCampo = true;
-    const ultimo = k === 'qty';
-    $('kpOk').textContent = ultimo ? (mode === 'inv' ? 'Salva ✓' : 'Registra ✓') : 'Avanti ➜';
-    $('kpOk').classList.toggle('save', ultimo);
-    $('kp').querySelector('[data-k=","]').disabled = !ultimo;
+    clearTimeout(attesaUb);
+    $('kp').querySelector('[data-k=","]').disabled = k !== 'qty';
   }
   function cambia(k, v){ $(k).value = v; $(k).dispatchEvent(new Event('input')); }
   function avanti(){
@@ -794,7 +793,13 @@ var RIC = (function () {
       v = (v === '0' && !ubi) ? t : v + t;
     }
     nuovoCampo = false; cambia(campo, v);
-    if (ubi && t >= '0' && t <= '9' && v.length >= 2) avanti();
+    clearTimeout(attesaUb);
+    if (ubi && t >= '0' && t <= '9'){
+      if (v.length >= 2 || Number(v) * 10 > MAXUB[campo]) avanti();
+      else {   // "1": può essere 1 oppure 10-19; se non arriva un'altra cifra entro 1 secondo, vale 1
+        const k = campo; attesaUb = setTimeout(() => { if (campo === k && $(k).value === v) avanti(); }, 1000);
+      }
+    }
   }
   $('kp').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) tasto(b.dataset.k); });
   ['u1','u2','u3','qty'].forEach(k => $(k).addEventListener('click', () => attiva(k)));
