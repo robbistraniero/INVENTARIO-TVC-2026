@@ -177,6 +177,7 @@ h2{font-size:17px;margin:18px 0 6px}
 </main>
 <div id="admBox" hidden>
   <div class="top"><span>Gestione spari</span><button id="admClose">Chiudi</button></div>
+  <p id="admMsg" class="msg" hidden></p>
   <div id="admPinBox">
     <p>Area amministratore. Inserisci il PIN.</p>
     <input id="admPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
@@ -184,6 +185,12 @@ h2{font-size:17px;margin:18px 0 6px}
     <p id="admPinErr" class="msg err" hidden></p>
   </div>
   <div id="admMain" hidden>
+    <div class="admR" id="ristBox">
+      <div class="h"><span class="t">Ristampa cartellini</span><span id="ristInfo"></span></div>
+      <div class="d" style="white-space:normal;margin-top:4px" id="ristCoda"></div>
+      <div class="b"><input id="ristCod" placeholder="Codice da ristampare" autocomplete="off" style="flex:2;min-height:40px"><button id="ristAdd">Aggiungi</button></div>
+      <div class="b"><button id="ristSend" style="background:var(--ink);color:#fff">Invia subito la coda per email</button></div>
+    </div>
     <div class="admS" id="admStat"></div>
     <div class="admF">
       <select id="admOp"><option value="">Tutti gli operatori</option></select>
@@ -365,6 +372,7 @@ var RIC = (function () {
 
   /* area amministratore: solo per l'operatore admin, con PIN */
   const ADMIN = 'roberto carosati';
+  function admNote(t, err){ const n = $('admMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
   const isAdmin = () => operatore.trim().toLowerCase() === ADMIN;
   function admBtnShow(){ $('admBtn').hidden = !isAdmin(); }
   admBtnShow();
@@ -385,7 +393,7 @@ var RIC = (function () {
     const m = e && e.message ? e.message : String(e);
     if (/PIN/i.test(m)){ admPin = ''; store.set('admPin', ''); $('admMain').hidden = true; $('admPinBox').hidden = false;
       $('admPinErr').textContent = m; $('admPinErr').hidden = false; }
-    else note('Operazione non riuscita: ' + m, true);
+    else admNote('Operazione non riuscita: ' + m, true);
   }
   let admT = null;
   $('admQ').addEventListener('input', () => { clearTimeout(admT); admT = setTimeout(admCarica, 400); });
@@ -404,8 +412,29 @@ var RIC = (function () {
       $('admTot').textContent = r.totale + ' spari trovati' + (r.totale > r.righe.length ? ' (mostrati i più recenti ' + r.righe.length + ')' : '');
       const L = $('admList'); L.textContent = '';
       r.righe.forEach(x => L.append(admRiga(x)));
+      ristCarica();
     }).catch(admErrore);
   }
+  function ristCarica(){
+    run('adminRistampe', operatore, admPin).then(r => {
+      $('ristInfo').textContent = r.coda.length + ' in coda (invio automatico a ' + r.perFoglio + ')';
+      $('ristCoda').textContent = r.coda.length ? 'In coda: ' + r.coda.map(x => x.codice).join(', ')
+        : 'Nessun cartellino in coda.' + (r.inviate.length ? ' Ultimo invio: ' + r.inviate[0].invio + '.' : '');
+      $('ristSend').disabled = !r.coda.length;
+    }).catch(admErrore);
+  }
+  $('ristAdd').onclick = () => {
+    const c = $('ristCod').value.trim(); if (!c) return;
+    const a = byCode.get(c) || [...byCode.values()].find(x => x.code.toLowerCase() === c.toLowerCase());
+    if (!a){ admNote('Codice ' + c + ' non trovato nel foglio Inventario.', true); return; }
+    runAttesa('Metto in coda…', 2000, 'adminRistampaAggiungi', operatore, admPin, a.code).then(r => {
+      $('ristCod').value = '';
+      admNote(r.inviata ? 'Coda completa: ristampa inviata per email.' : (r.ok ? a.code + ' messo in coda per la ristampa.' : a.code + ' era già in coda.'));
+      ristCarica();
+    }).catch(admErrore);
+  };
+  $('ristSend').onclick = () => runAttesa('Preparo il PDF e lo invio…', 6000, 'adminRistampaInvia', operatore, admPin)
+    .then(r => { admNote(r.inviati ? 'Inviati ' + r.inviati + ' cartellini a clienti@tecnovati.it.' : 'Nessun cartellino in coda.'); ristCarica(); }).catch(admErrore);
   function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function admRiga(x){
     const box = el('div', 'admR'), inv = x.tipo === 'Inventario';
@@ -418,7 +447,7 @@ var RIC = (function () {
     del.onclick = () => {
       if (!conf){ conf = true; del.textContent = 'Tocca di nuovo per eliminare'; del.style.background = 'var(--red)'; del.style.color = '#fff';
         setTimeout(() => { conf = false; del.textContent = 'Elimina'; del.style.background = ''; del.style.color = 'var(--red)'; }, 4000); return; }
-      runAttesa('Elimino…', 2000, 'adminElimina', operatore, admPin, x.id).then(() => { note('Sparo eliminato: ' + x.codice + '.'); admCarica(); refreshUltimi(); }).catch(admErrore);
+      runAttesa('Elimino…', 2000, 'adminElimina', operatore, admPin, x.id).then(() => { admNote('Sparo eliminato: ' + x.codice + '.'); admCarica(); refreshUltimi(); }).catch(admErrore);
     };
     mod.onclick = () => {
       if (box.querySelector('.e')) return;
@@ -429,7 +458,7 @@ var RIC = (function () {
       const ok = el('button', '', 'Salva modifica'); ok.style.background = 'var(--ink)'; ok.style.color = '#fff'; ok.style.gridColumn = '1 / -1';
       ok.onclick = () => runAttesa('Salvo la modifica…', 2000, 'adminModifica', operatore, admPin, x.id,
           { qta: q.value, cant: u[0] && u[0].value, col: u[1] && u[1].value, rig: u[2] && u[2].value })
-        .then(() => { note('Modificato: ' + x.codice + '.'); admCarica(); refreshUltimi(); }).catch(admErrore);
+        .then(() => { admNote('Modificato: ' + x.codice + '.'); admCarica(); refreshUltimi(); }).catch(admErrore);
       e.append(ok); box.append(e); q.focus();
     };
     b.append(mod, del); box.append(b);
@@ -780,7 +809,8 @@ var RIC = (function () {
     runAttesa('Registro il movimento…', 2500, 'registraMovimento', { tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo })
       .then(r => {
         const g = r.giacenza === '' || r.giacenza == null ? 'giacenza non ancora nota (articolo da inventariare)' : 'giacenza ora ' + fmt(r.giacenza) + ' ' + (c.um || '');
-        lastSaved = { id:r.id, txt: nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '') };
+        lastSaved = { id:r.id, txt: nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '')
+          + (r.ristampa === 'in coda' ? '. Cartellino pieno: messo in coda per la ristampa' : r.ristampa === 'inviata' ? '. Cartellino pieno: ristampa inviata a clienti@tecnovati.it' : '') };
         note(''); $('undoTxt').textContent = lastSaved.txt + '.'; $('undoBar').style.borderColor = r.sotto ? 'var(--red)' : 'var(--grn)';
         $('undoBtn').disabled = false; $('undoBar').hidden = false;
         closeArt(); refreshUltimi();
