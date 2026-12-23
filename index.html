@@ -533,6 +533,9 @@ var RIC = (function () {
       det = det || new BarcodeDetector({ formats: ['qr_code'] });
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
         facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      try { await avviaVideo(); } catch(e){ await this.stop(); throw e; }   // se qualcosa va storto, la fotocamera va rilasciata
+    };
+    const avviaVideo = async () => {
       const tr = stream.getVideoTracks()[0];
       try { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch(e){}
       video = document.createElement('video');
@@ -581,7 +584,14 @@ var RIC = (function () {
     const main = list.find(c => /\b0\b/.test(c.label || '')) || list[0];
     return main.id;
   }
-  async function startCam(){
+  // una sola accensione alla volta: due avvii insieme si contendono la fotocamera ("occupata")
+  let avvioCam = null;
+  function startCam(){
+    if (avvioCam) return avvioCam;
+    avvioCam = startCam_().finally(() => { avvioCam = null; });
+    return avvioCam;
+  }
+  async function startCam_(tentativo){
     if (document.hidden) return;
     $('camBtn').hidden = true; $('camMsg').textContent = 'Avvio fotocamera…';
     try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
@@ -589,7 +599,14 @@ var RIC = (function () {
     if (NATIVO_QR){
       try { scanner = (scanner instanceof LettoreNativo) ? scanner : new LettoreNativo('reader');
         await scanner.start(null, null, onScan); $('camMsg').textContent = ''; return;
-      } catch(e){ scanner = null; }   // se non parte, si usa il lettore classico
+      } catch(e){
+        try { scanner && await scanner.stop(); } catch(x){}
+        scanner = null;
+        // fotocamera appena rilasciata da un altro avvio: si riprova una volta dopo un attimo
+        if (/NotReadable|Could not start|TrackStart/i.test(errText(e)) && !tentativo){
+          await new Promise(ok => setTimeout(ok, 800)); return startCam_(1);
+        }
+      }
     }
     if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
     scanner = (scanner && !(scanner instanceof LettoreNativo)) ? scanner : new Html5Qrcode('reader', QRCFG());
@@ -600,7 +617,13 @@ var RIC = (function () {
         const id = pickBack(await Html5Qrcode.getCameras());
         if (!id) throw e1;
         await scanner.start(id, CFG_BASE, onScan, () => {});
-      } catch(e2){ camFail(e2 || e1); return; }
+      } catch(e2){
+        if (/NotReadable|Could not start|TrackStart/i.test(errText(e2 || e1)) && !tentativo){
+          try { await scanner.stop(); } catch(x){} try { scanner.clear(); } catch(x){} scanner = null;
+          await new Promise(ok => setTimeout(ok, 800)); return startCam_(1);
+        }
+        camFail(e2 || e1); return;
+      }
     }
     $('camMsg').textContent = '';
   }
