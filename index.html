@@ -226,6 +226,7 @@ h2{font-size:17px;margin:18px 0 6px}
   <button id="nameOk" style="width:100%;margin-top:10px;background:var(--ink);color:#fff">Continua</button>
 </div></div>
 
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 /* ---------- motore di ricerca articoli (ricavato dalla versione di Mauro) ---------- */
@@ -518,11 +519,29 @@ var RIC = (function () {
   function LettoreNativo(idBox){
     const box = document.getElementById(idBox);
     let stato = 1, stream = null, video = null, det = null, onOk = null, lavoro = false, giro = 0;
+    // Android: lettore nativo sull'intero fotogramma. iPhone: jsQR sul centro dell'immagine
+    // (dove c'è il mirino giallo) a piena risoluzione, così legge anche QR piccoli e da lontano.
+    let cv = null, cx = null, ultimo = 0;
+    const leggiJs = () => {
+      const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return null;
+      const lato = Math.round(Math.min(vw, vh) * 0.85), sx = Math.round((vw - lato) / 2), sy = Math.round((vh - lato) / 2);
+      const out = Math.min(lato, 720);
+      if (!cv){ cv = document.createElement('canvas'); cx = cv.getContext('2d', { willReadFrequently: true }); }
+      if (cv.width !== out){ cv.width = out; cv.height = out; }
+      cx.drawImage(video, sx, sy, lato, lato, 0, 0, out, out);
+      const im = cx.getImageData(0, 0, out, out);
+      const r = window.jsQR(im.data, out, out, { inversionAttempts: 'dontInvert' });
+      return r ? r.data : null;
+    };
     const ciclo = async () => {
       if (stato === 1) return;
-      if (stato === 2 && !lavoro && video && video.readyState >= 2){
-        lavoro = true;
-        try { const r = await det.detect(video); if (r && r.length && stato === 2) onOk(r[0].rawValue); } catch(e){}
+      const ora = performance.now();
+      if (stato === 2 && !lavoro && video && video.readyState >= 2 && (det || ora - ultimo > 90)){
+        lavoro = true; ultimo = ora;
+        try {
+          if (det){ const r = await det.detect(video); if (r && r.length && stato === 2) onOk(r[0].rawValue); }
+          else { const t = leggiJs(); if (t && stato === 2) onOk(t); }
+        } catch(e){}
         lavoro = false;
       }
       giro = requestAnimationFrame(ciclo);
@@ -530,7 +549,7 @@ var RIC = (function () {
     this.getState = () => stato;
     this.start = async (_cfg, _c, ok) => {
       onOk = ok;
-      det = det || new BarcodeDetector({ formats: ['qr_code'] });
+      if (!det && QR_DET) det = new BarcodeDetector({ formats: ['qr_code'] });
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
         facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
       try { await avviaVideo(); } catch(e){ await this.stop(); throw e; }   // se qualcosa va storto, la fotocamera va rilasciata
@@ -553,8 +572,11 @@ var RIC = (function () {
       stream = null; video = null;
     };
   }
-  let NATIVO_QR = false;
-  const nativoPronto = (async () => { try { NATIVO_QR = 'BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code'); } catch(e){} })();
+  let NATIVO_QR = false, QR_DET = false;
+  const nativoPronto = (async () => {
+    try { QR_DET = 'BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code'); } catch(e){}
+    NATIVO_QR = QR_DET || typeof window.jsQR === 'function';
+  })();
   // Riquadro orizzontale (ritagliato via CSS); il QR viene cercato in tutta l'immagine
   // Tutta l'immagine (niente riquadro), risoluzione alta per leggere da lontano, solo QR,
   // e lettore nativo del telefono quando c'è (Android): molto più veloce.
