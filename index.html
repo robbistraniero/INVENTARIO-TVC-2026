@@ -131,6 +131,7 @@ h2{font-size:17px;margin:18px 0 6px}
 <main>
   <div id="reader"></div>
   <p id="camMsg"></p>
+  <p id="camDiag" style="font-size:11px;color:#999;margin:2px 0 0;text-align:center"></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button id="camBtn" hidden>Riavvia fotocamera</button>
     <input id="photo" type="file" accept="image/*" capture="environment" hidden>
@@ -516,6 +517,17 @@ var RIC = (function () {
   /* fotocamera continua */
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
+  // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
+  const VERSIONE = '23.12 h17';
+  const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
+  setInterval(() => {
+    const d = $('camDiag'); if (!d) return;
+    const v = document.querySelector('#reader video');
+    if (v && v.videoWidth) DIAG.ris = v.videoWidth + 'x' + v.videoHeight;
+    d.textContent = 'v' + VERSIONE + ' · lettore ' + DIAG.lettore + ' · ' + DIAG.ris + ' · ' + DIAG.letture + ' letture'
+      + (DIAG.prova > 1 ? ' · tentativo ' + DIAG.prova : '') + (DIAG.errori.length ? ' · errori ' + DIAG.errori.slice(-3).join(', ') : '')
+      + (DIAG.errLettura ? ' · ' + DIAG.errLettura : '');
+  }, 1000);
   function LettoreNativo(idBox){
     const box = document.getElementById(idBox);
     let stato = 1, stream = null, video = null, det = null, onOk = null, lavoro = false, giro = 0;
@@ -539,9 +551,10 @@ var RIC = (function () {
       if (stato === 2 && !lavoro && video && video.readyState >= 2 && (det || ora - ultimo > 90)){
         lavoro = true; ultimo = ora;
         try {
+          DIAG.letture++;
           if (det){ const r = await det.detect(video); if (r && r.length && stato === 2) onOk(r[0].rawValue); }
           else { const t = leggiJs(); if (t && stato === 2) onOk(t); }
-        } catch(e){}
+        } catch(e){ DIAG.errLettura = (e && e.name) || String(e); }
         lavoro = false;
       }
       giro = requestAnimationFrame(ciclo);
@@ -550,8 +563,32 @@ var RIC = (function () {
     this.start = async (_cfg, _c, ok) => {
       onOk = ok;
       if (!det && QR_DET) det = new BarcodeDetector({ formats: ['qr_code'] });
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
-        facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      DIAG.lettore = det ? 'nativo' : 'jsQR';
+      // più tentativi: alcuni telefoni (es. Samsung con più obiettivi) rifiutano certe combinazioni
+      const prove = [
+        { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        { facingMode: { ideal: 'environment' } }
+      ];
+      let ultimoErr = null;
+      for (let i = 0; i < prove.length + 4 && !stream; i++){
+        let v = prove[i];
+        if (!v){   // dopo i primi tentativi: ogni fotocamera posteriore una per una
+          try {
+            const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+            const back = cams.filter(c => /back|rear|posterior|environment|retro/i.test(c.label || ''));
+            const lista = (back.length ? back : cams); const c = lista[i - prove.length];
+            if (!c) break; v = { deviceId: { exact: c.deviceId } };
+          } catch(e){ break; }
+        }
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v }); DIAG.prova = i + 1; }
+        catch(e){
+          ultimoErr = e; DIAG.errori.push((i + 1) + ': ' + (e.name || e));
+          if (/NotAllowed|Permission|Security/i.test(e.name || '')) break;   // permesso negato: inutile insistere
+          await new Promise(r => setTimeout(r, 300));
+        }
+      }
+      if (!stream) throw ultimoErr || new Error('Fotocamera non disponibile');
       try { await avviaVideo(); } catch(e){ await this.stop(); throw e; }   // se qualcosa va storto, la fotocamera va rilasciata
     };
     const avviaVideo = async () => {
@@ -561,6 +598,7 @@ var RIC = (function () {
       video.setAttribute('playsinline', ''); video.muted = true; video.autoplay = true; video.srcObject = stream;
       box.querySelectorAll('video').forEach(v => v.remove()); box.append(video);
       await video.play();
+      DIAG.ris = video.videoWidth + 'x' + video.videoHeight;
       stato = 2; cancelAnimationFrame(giro); giro = requestAnimationFrame(ciclo);
     };
     this.pause = () => { if (stato === 2){ stato = 3; try { video.pause(); } catch(e){} } };
@@ -615,6 +653,7 @@ var RIC = (function () {
   }
   async function startCam_(tentativo){
     if (document.hidden) return;
+    if (!tentativo) DIAG.errori = [];
     $('camBtn').hidden = true; $('camMsg').textContent = 'Avvio fotocamera…';
     try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
     await nativoPronto;
@@ -632,6 +671,7 @@ var RIC = (function () {
     }
     if (!window.Html5Qrcode){ $('camMsg').textContent = 'Lettore QR non caricato: controlla la connessione e ricarica.'; $('camBtn').hidden = false; return; }
     scanner = (scanner && !(scanner instanceof LettoreNativo)) ? scanner : new Html5Qrcode('reader', QRCFG());
+    DIAG.lettore = 'html5';
     try {
       await scanner.start({ facingMode: 'environment' }, CFG, onScan, () => {});
     } catch(e1){
