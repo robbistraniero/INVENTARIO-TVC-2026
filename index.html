@@ -147,6 +147,22 @@ h2{font-size:17px;margin:18px 0 6px}
   #pdfV>*:not(#pdfPagine){display:none!important}
   #pdfPagine img{width:210mm;height:297mm;max-width:none;margin:0;box-shadow:none;page-break-after:always;break-after:page}
 }
+#assBox{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:10px;border:2px dashed var(--line);border-radius:12px;font-size:14px;line-height:1.3;cursor:pointer}
+#assBox input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--grn)}
+#assBox:has(input:checked){border-color:var(--grn);background:#eef7f0}
+#dsBar{display:flex;gap:8px;align-items:center;margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#fff3c4;border:2px solid #e0b400;font-size:14px;font-weight:700;animation:dsPulse 1.6s ease-in-out 3}
+#dsBar span{flex:1}
+#dsBar button{min-height:44px;background:var(--grn);color:#fff;border-color:var(--grn);white-space:nowrap}
+@keyframes dsPulse{50%{box-shadow:0 0 0 6px rgba(224,180,0,.35)}}
+#dsBox{border:2px solid #e0b400;background:#fffbea;border-radius:12px;padding:10px;margin:0 0 10px}
+#dsBox .b{display:flex;gap:6px;flex-wrap:wrap}
+#dsBox .b button{flex:1;min-height:44px;font-size:14px}
+#dsList{max-height:220px;overflow:auto;margin-top:6px}
+.dsR{display:flex;gap:8px;align-items:center;border-top:1px solid #eadfb0;padding:5px 0;font-size:13px}
+.dsR .i{flex:1;min-width:0}
+.dsR .i b{display:block}
+.dsR .i span{color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsR button{min-height:34px;width:34px;padding:0;color:var(--red);border:0;background:transparent;font-size:18px}
 #stArch{margin:16px 0 12px;border:1px solid var(--line);border-radius:12px;padding:10px}
 #stArch summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
 #stArch a{color:var(--grn);font-weight:700}
@@ -179,7 +195,7 @@ h2{font-size:17px;margin:18px 0 6px}
 <body>
 <header><h1>MAGAZZINO Tecnovati Com</h1><button id="who">Operatore</button></header>
 <div id="modes"><button data-m="inv">Inventario</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button></div>
-<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><button id="stBtn" hidden>Stampa cartellini</button></div>
+<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><button id="stBtn" hidden>Stampa cartellini</button><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Stampa</button></div></div>
 <main>
   <div id="reader"></div>
   <p id="camMsg"></p>
@@ -234,6 +250,7 @@ h2{font-size:17px;margin:18px 0 6px}
       <button data-k="0" style="grid-column:span 4">0</button>
     </div>
     <div id="movWarn"></div>
+    <label id="assBox"><input type="checkbox" id="ass"> <span><b>Cartellino assente</b>: va stampato (con ubicazione e quantità già scritte)</span></label>
     <button id="artSt" hidden>Metti nel foglio cartellini da stampare</button>
     <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
   </div>
@@ -279,6 +296,12 @@ h2{font-size:17px;margin:18px 0 6px}
   <p id="stMsg" class="msg" hidden></p>
   <div id="stMain">
     <p style="margin:0 0 6px;font-size:14px">Ogni foglio A4 ha 6 cartellini, disposti come escono dalla stampante. Tocca una casella per sceglierla, poi tocca un articolo dall'elenco. Quando le caselle finiscono si aggiunge un foglio nuovo.</p>
+    <div id="dsBox" hidden>
+      <div class="h"><b id="dsTit"></b></div>
+      <p style="font-size:12px;color:var(--mut);margin:2px 0 6px">Articoli segnati dagli operatori con "Cartellino assente": escono già con ubicazione e quantità.</p>
+      <div class="b"><button id="dsFogli">Metti nelle caselle i fogli completi</button><button id="dsTutti">Metti tutti</button></div>
+      <div id="dsList"></div>
+    </div>
     <div id="stFogli"></div>
     <div class="stAz"><button id="stOrd">Riordina per il taglio (A→Z)</button><button id="stSvuota">Svuota tutto</button></div>
     <div class="stAz"><button id="stCrea" style="background:var(--grn);color:#fff;border-color:var(--grn)">Crea e apri PDF</button></div>
@@ -471,7 +494,7 @@ var RIC = (function () {
 
   /* operatore */
   function askName(){ $('nameIn').value = operatore; $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 100); }
-  $('nameOk').onclick = () => { const v = $('nameIn').value.trim(); if (!v) return; operatore = v; store.set('operatore', v); $('nameBox').hidden = true; $('who').textContent = v; admBtnShow(); refreshUltimi(); };
+  $('nameOk').onclick = () => { const v = $('nameIn').value.trim(); if (!v) return; operatore = v; store.set('operatore', v); $('nameBox').hidden = true; $('who').textContent = v; admBtnShow(); refreshUltimi(); try { dsControlla(); } catch(e){} };
   $('who').onclick = askName;
   if (operatore) $('who').textContent = operatore; else askName();
 
@@ -561,7 +584,7 @@ var RIC = (function () {
   const STAMPA_NOMI = ['mauro', 'pasqualetti', 'jessica', 'jessika', 'jesica', 'jessi'];
   const puoStampare = () => isAdmin() || operatore.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).some(w => STAMPA_NOMI.includes(w));
   let stPinV = store.get('stPin') || (isAdmin() ? store.get('admPin') || '' : '');
-  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('artSt').hidden = !ok; }
+  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('artSt').hidden = !ok; if (!puoStampare()) $('dsBar').hidden = true; }
   function stNote(t, err){ const n = $('stMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
   // numero n/N in ordine alfabetico (lo stesso che viene stampato sul cartellino)
   const stNumeri = () => { const o = stFull().slice().sort((a, b) => a.localeCompare(b, 'it', { numeric: true })); const m = {}; o.forEach((c, i) => m[c] = (i + 1) + '/' + o.length); return m; };
@@ -651,10 +674,55 @@ var RIC = (function () {
       s.value = cur; };
     riempi('stG', CAT.map(a => stGruppo(a[0]))); riempi('stU', CAT.map(a => a[2]));
   }
+
+  /* cartellini assenti segnati dagli operatori: avviso quando c'è almeno un foglio completo da 6 */
+  let dsDati = { n: 0, fogli: 0, voci: [] }, dsFogliVisti = Number(store.get('dsFogli') || 0), dsT = null;
+  function dsControlla(){
+    if (!puoStampare()) { $('dsBar').hidden = true; return; }
+    clearTimeout(dsT); dsT = setTimeout(() => run('daStampare', operatore).then(r => {
+      dsDati = r; r.voci = r.voci || [];
+      $('dsBar').hidden = !r.fogli;
+      if (r.fogli){
+        $('dsTxt').textContent = r.n + ' cartellini assenti da stampare: ' + r.fogli + (r.fogli === 1 ? ' foglio completo' : ' fogli completi') + ' da 6.';
+        if (r.fogli > dsFogliVisti){ try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch(e){} }
+      }
+      dsFogliVisti = r.fogli; store.set('dsFogli', String(r.fogli));
+      if (!$('stBox').hidden) dsDisegna();
+    }).catch(() => {}), 300);
+  }
+  function dsDisegna(){
+    const r = dsDati, B = $('dsBox'); B.hidden = !r.n;
+    if (!r.n) return;
+    $('dsTit').textContent = 'Cartellini assenti da stampare: ' + r.n + (r.fogli ? ' (' + r.fogli + (r.fogli === 1 ? ' foglio completo)' : ' fogli completi)') : ' (per un foglio ne servono 6)');
+    $('dsFogli').disabled = !r.fogli; $('dsFogli').textContent = r.fogli ? 'Metti nelle caselle ' + (r.fogli * 6) + ' (fogli completi)' : 'Fogli completi: nessuno';
+    const L = $('dsList'); L.textContent = '';
+    r.voci.forEach(v => {
+      const row = el('div', 'dsR' + (stSlot.includes(v.codice) ? ' dentro' : '')), i = el('div', 'i');
+      i.append(el('b', '', v.codice + (stSlot.includes(v.codice) ? ' ✓' : '')), el('span', '', v.articolo + ' · ' + v.motivo.replace('Cartellino assente ', '') + ' · ' + v.quando));
+      const x = el('button', '', '✕'); x.title = 'Togli dalla lista (segnato per errore)';
+      x.onclick = () => { if (!confirm('Togliere ' + v.codice + ' dalla lista dei cartellini assenti?')) return;
+        run('daStampareTogli', operatore, stPinV, v.codice).then(rr => { dsDati = rr; rr.voci = rr.voci || []; dsDisegna(); dsControlla(); }).catch(e => stNote('Non riuscito: ' + (e && e.message ? e.message : e), true)); };
+      row.append(i, x); L.append(row);
+    });
+  }
+  function dsMetti(quanti){
+    const nuovi = dsDati.voci.map(v => v.codice).filter(c => !stSlot.includes(c)).slice(0, quanti);
+    if (!nuovi.length){ stNote('Sono già tutti nelle caselle.'); return; }
+    stSlot = stFull().concat(nuovi); stSalva();
+    $('stOrd').onclick();   // in ordine A→Z, disposti per il taglio
+    stNote(nuovi.length + ' cartellini assenti messi nelle caselle e ordinati per il taglio. Premi "Crea e apri PDF".');
+    dsDisegna(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('dsFogli').onclick = () => dsMetti(dsDati.fogli * 6);
+  $('dsTutti').onclick = () => dsMetti(dsDati.n);
+  $('dsGo').onclick = () => { stApri(); dsControlla(); };
+  setTimeout(dsControlla, 2500);
+  setInterval(() => { if (!document.hidden) dsControlla(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) dsControlla(); });
   function stApri(){
     pauseCam(); $('stBox').hidden = false; window.scrollTo(0, 0); stNote('');
     $('stPinBox').hidden = true; $('stMain').hidden = false;
-    stOpzioni(); stFoglio(); stFiltra();
+    stOpzioni(); stFoglio(); stFiltra(); dsDisegna();
     if ($('stArch').open) stArchivio();
   }
   function stChiudi(){ $('stBox').hidden = true; if ($('art').hidden) resumeCam(); }
@@ -863,7 +931,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 i';
+  const VERSIONE = '28.12 j';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1226,6 +1294,7 @@ var RIC = (function () {
       }
     }).catch(() => {});
     $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
+    $('ass').checked = false; $('assBox').hidden = mode === 'sca';
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'auto', block:'start' });
     attiva(mode === 'inv' ? 'u1' : 'qty');   // inventario: prima l'ubicazione, poi i pezzi
@@ -1363,12 +1432,12 @@ var RIC = (function () {
         $('dupBox').hidden = false; upd(); return;
       }
     }
-    const d = { id: nuovoId(false), codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo };
+    const d = { id: nuovoId(false), codice:c.code, articolo:c.desc, pezzi:v, cant:u[0], col:u[1], rig:u[2], operatore, modo, metodo, senzaCartellino: $('ass').checked };
     lastUb = u; store.set('ub', u.join('-'));
     const base = fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ' in ' + u.join('-');
     lastSaved = { id: d.id, fn: 'annullaConteggio' };
     mostraInviato('Inviato: ' + base + ' (salvataggio…).');
-    accoda('salvaConteggio', d, r => { if (lastSaved && lastSaved.id === d.id) $('undoTxt').textContent = 'Salvato: ' + base + ' (totale ' + fmt(r.totale) + ').'; });
+    accoda('salvaConteggio', d, r => { if (lastSaved && lastSaved.id === d.id) $('undoTxt').textContent = 'Salvato: ' + base + ' (totale ' + fmt(r.totale) + ')' + (d.senzaCartellino ? ' · cartellino da stampare' : '') + '.'; if (d.senzaCartellino) dsControlla(); });
     closeArt();
   }
 
@@ -1422,7 +1491,7 @@ var RIC = (function () {
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     if (!(v > 0)) return;
     const c = cur, tipo = mode === 'sca' ? 'S' : 'C', nome = tipo === 'S' ? 'Scaricati' : 'Caricati';
-    const d = { id: nuovoId(true), tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo };
+    const d = { id: nuovoId(true), tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo, senzaCartellino: tipo === 'C' && $('ass').checked };
     const base = nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code;
     lastSaved = { id: d.id, fn: 'annullaMovimento' };
     mostraInviato(base + ' (salvataggio…).');
@@ -1430,6 +1499,7 @@ var RIC = (function () {
       const g = r.giacenza === '' || r.giacenza == null ? 'giacenza non ancora nota (articolo da inventariare)' : 'giacenza ora ' + fmt(r.giacenza) + ' ' + (c.um || '');
       const txt = base + ': ' + g + (r.sotto ? '. SOTTO SCORTA (minimo ' + fmt(r.scorta) + '): sarà nel riepilogo per l\'ufficio fornitori' : '')
         + (r.ristampa === 'in coda' ? '. Cartellino pieno: messo in coda per la ristampa' : r.ristampa === 'inviata' ? '. Cartellino pieno: ristampa inviata a clienti@tecnovati.it' : '') + '.';
+      if (d.senzaCartellino) dsControlla();
       if (lastSaved && lastSaved.id === d.id){ $('undoTxt').textContent = txt; if (r.sotto) $('undoBar').style.borderColor = 'var(--red)'; }
       else if (r.sotto || r.ristampa) note(txt, !!r.sotto);
     });
