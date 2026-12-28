@@ -534,8 +534,8 @@ var RIC = (function () {
   const stSalva = () => { stCache = null; store.set('stSlot', JSON.stringify(stSlot)); };
   const stNorm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // stampa cartellini: Roberto, Mauro, Jessica (il nome deve iniziare così; il server controlla anche il PIN di stampa)
-  const STAMPA_NOMI = ['mauro', 'jessica'];
-  const puoStampare = () => isAdmin() || STAMPA_NOMI.includes(operatore.trim().toLowerCase().split(/\s+/)[0]);
+  const STAMPA_NOMI = ['mauro', 'pasqualetti', 'jessica', 'jessika', 'jesica', 'jessi'];
+  const puoStampare = () => isAdmin() || operatore.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).some(w => STAMPA_NOMI.includes(w));
   let stPinV = store.get('stPin') || (isAdmin() ? store.get('admPin') || '' : '');
   function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('artSt').hidden = !ok; }
   function stNote(t, err){ const n = $('stMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
@@ -629,7 +629,6 @@ var RIC = (function () {
   }
   function stApri(){
     pauseCam(); $('stBox').hidden = false; window.scrollTo(0, 0); stNote('');
-    if (!stPinV){ $('stPinBox').hidden = false; $('stMain').hidden = true; setTimeout(() => $('stPin').focus(), 100); return; }
     $('stPinBox').hidden = true; $('stMain').hidden = false;
     stOpzioni(); stFoglio(); stFiltra();
   }
@@ -669,7 +668,6 @@ var RIC = (function () {
       return stCache;
     }).catch(e => {
       const m = e && e.message ? e.message : String(e);
-      if (/PIN/i.test(m)){ stPinV = ''; store.set('stPin', ''); stApri(); }
       stNote('Cartellini non creati: ' + m, true); throw e;
     });
   }
@@ -831,7 +829,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 f';
+  const VERSIONE = '28.12 h';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
