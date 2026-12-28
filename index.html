@@ -101,6 +101,19 @@ body.modoCerca #invUb,body.modoCerca #qtyL,body.modoCerca .qrow,body.modoCerca #
 .dv.temp{border-style:dashed;border-color:var(--mut)}
 .dv.temp .u b{font-size:20px}
 #doveBox .vuoto{padding:12px;border:2px dashed var(--red);border-radius:14px;color:var(--red);font-weight:700}
+#cuBtn{width:100%;margin:10px 0 0;min-height:42px;font-size:14px;background:#fff;border:2px dashed var(--mut);font-weight:700}
+#cuBox{margin:10px 0 0;padding:12px;border:2px solid var(--ink);border-radius:14px;background:#fafaf7}
+#cuBox h3{margin:0 0 6px;font-size:17px}
+#cuBox .l{margin:8px 0 4px;font-size:13px;color:var(--mut);font-weight:700}
+#cuDa label{display:flex;align-items:center;gap:10px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;margin:0 0 6px;background:#fff;font-size:15px;cursor:pointer}
+#cuDa label:has(input:checked){border-color:var(--ink)}
+#cuDa input{width:22px;height:22px;margin:0}
+#cuDa b{font-size:20px}
+#cuBox .ub.cu input{background:#fff}
+#cuTemp{margin:8px 0 0;min-height:36px;font-size:13px;border:2px dashed var(--mut);background:#fff}
+#cuBox .ck{display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:14px}
+#cuBox .ck input{width:22px;height:22px;margin:0}
+body.cambioUb #kp,body.cambioUb #invUb,body.cambioUb #qtyL,body.cambioUb .qrow,body.cambioUb #invOnly,body.cambioUb #assBox,body.cambioUb #art>.row2,body.cambioUb #doveBox,body.cambioUb #cuBtn{display:none!important}
 #nameBox{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 body.chiediNome #reader{visibility:hidden}
 #nameBox div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}
@@ -261,6 +274,22 @@ body.chiediNome #reader{visibility:hidden}
       <div><span id="aTotL">Già contati</span><b id="aTot">…</b></div>
       <div class="alert"><span>Sotto scorta</span><b id="aSot">–</b></div>
       <div><span>Unità</span><b id="aUm">–</b></div>
+    </div>
+    <button id="cuBtn" type="button">Ubicazione sbagliata? Cambiala</button>
+    <div id="cuBox" hidden>
+      <h3>Cambia ubicazione</h3>
+      <p class="l">Ubicazione da correggere:</p>
+      <div id="cuDa"></div>
+      <p class="l">Nuova ubicazione:</p>
+      <div class="ub cu">
+        <label><input id="cu1" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off"><span>cantilever</span></label><b>-</b>
+        <label><input id="cu2" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off"><span>colonna (sx→dx)</span></label><b>-</b>
+        <label><input id="cu3" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off"><span>riga (dal basso)</span></label>
+      </div>
+      <button id="cuTemp" type="button">Temporanea 0-0-0</button>
+      <label class="ck"><input type="checkbox" id="cuRist" checked> Ristampa il cartellino con la nuova ubicazione</label>
+      <p id="cuMsg" class="msg" hidden></p>
+      <div class="row2"><button id="cuNo" type="button">Annulla</button><button id="cuOk" type="button" disabled>Sposta</button></div>
     </div>
     <div id="doveBox" hidden></div>
     <div id="invUb">
@@ -1046,7 +1075,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 t';
+  const VERSIONE = '28.12 u';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1429,6 +1458,7 @@ var RIC = (function () {
     }).catch(() => {});
     $('qty').value = ''; ['u1','u2','u3'].forEach(k => { $(k).value = ''; $(k).dataset.prev = ''; });
     $('ass').checked = false; $('assBox').hidden = mode === 'sca';
+    $('cuBox').hidden = true; document.body.classList.remove('cambioUb');
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'auto', block:'start' });
     if (mode === 'cer'){ $('doveBox').textContent = 'Cerco l\'ubicazione…'; campo = null; return; }
@@ -1452,12 +1482,69 @@ var RIC = (function () {
       r.append(u, q); B.append(r);
     });
   }
+
+  /* cambio ubicazione: da tutte le schede, quando ci si accorge che quella registrata è sbagliata */
+  const cuIn = ['cu1','cu2','cu3'];
+  function cuChiudi(){
+    $('cuBox').hidden = true; document.body.classList.remove('cambioUb');
+    if (cur && mode !== 'cer') attiva(mode === 'inv' ? 'u1' : 'qty');
+  }
+  function cuControlla(){
+    const da = (document.querySelector('#cuDa input:checked') || {}).value;
+    const v = cuIn.map(k => $(k).value.trim());
+    const ok = da && v.every(x => /^\d{1,3}$/.test(x)) && v.map(Number).join('-') !== da;
+    $('cuOk').disabled = !ok;
+  }
+  function cuApri(){
+    if (!cur) return;
+    document.body.classList.add('cambioUb'); $('cuBox').hidden = false; campo = null;
+    cuIn.forEach(k => $(k).value = ''); $('cuMsg').hidden = true; $('cuOk').disabled = true;
+    const D = $('cuDa'); D.textContent = 'Carico le ubicazioni…';
+    const mostra = dett => {
+      D.textContent = '';
+      const per = {}; (dett || []).forEach(d => { per[d.ubic] = (per[d.ubic] || 0) + (Number(d.pezzi) || 0); });
+      const k = Object.keys(per);
+      if (!k.length){ D.append(el('p', 'warn', 'Per questo articolo non c\'è ancora un\'ubicazione registrata: va contato in Inventario.')); return; }
+      k.forEach((u, i) => {
+        const l = document.createElement('label'), r = document.createElement('input');
+        r.type = 'radio'; r.name = 'cuDa'; r.value = u; r.checked = k.length === 1 || i === 0; r.onchange = cuControlla;
+        l.append(r, el('b', '', u === '0-0-0' ? 'Temporanea 0-0-0' : u), el('span', '', ' · ' + fmt(per[u]) + ' ' + (cur.um || 'pz')));
+        D.append(l);
+      });
+      setTimeout(() => $('cu1').focus(), 50); cuControlla();
+    };
+    run('getTotale', cur.code).then(t => { if (cur){ cur.dett = t.dettagli || []; mostra(cur.dett); } }).catch(() => mostra(cur.dett));
+    $('cuBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  cuIn.forEach((k, i) => $(k).addEventListener('input', () => {
+    $(k).value = $(k).value.replace(/\D/g, '').slice(0, 3);
+    // passa da solo alla casella dopo, come nell'inventario
+    const v = $(k).value, max = [19, 19, 9][i];
+    if (i < 2 && v && (v.length >= 2 || v === '0' || Number(v) * 10 > max)) $(cuIn[i + 1]).focus();
+    cuControlla();
+  }));
+  $('cuTemp').onclick = () => { cuIn.forEach(k => $(k).value = '0'); cuControlla(); };
+  $('cuBtn').onclick = cuApri;
+  $('cuNo').onclick = cuChiudi;
+  $('cuOk').onclick = () => {
+    const da = (document.querySelector('#cuDa input:checked') || {}).value; if (!da || !cur) return;
+    const a = cuIn.map(k => Number($(k).value)), code = cur.code;
+    $('cuOk').disabled = true;
+    runAttesa('Sposto…', 2000, 'cambiaUbicazione', { codice: code, da, a, operatore, ristampa: $('cuRist').checked }).then(r => {
+      if (!cur || cur.code !== code) return;
+      cur.dett = r.dettagli || [];
+      if (mode === 'cer'){ dove(cur.dett); } else if (mode === 'inv'){ $('aTot').textContent = fmt(r.totale); showSeen(); }
+      cuChiudi();
+      note('Ubicazione cambiata: ' + code + ' da ' + r.da + ' a ' + r.a + '.' + (r.ristampa ? ' Il cartellino è nei cartellini mancanti da stampare.' : ''));
+      try { dsControlla(); } catch(e){}
+    }).catch(e => { const m = $('cuMsg'); m.textContent = 'Non riuscito: ' + (e && e.message ? e.message : e); m.className = 'msg err'; m.hidden = false; cuControlla(); });
+  };
   // dopo Indietro o Salva lo stesso QR, se è ancora inquadrato, non riapre l'articolo:
   // torna leggibile solo dopo che è uscito dal riquadro per almeno 1,5 secondi
   let bloccato = { code: '', visto: 0 };
   function closeArt(){
     if (cur) bloccato = { code: cur.code, visto: Date.now() };
-    $('art').hidden = true; cur = null; resumeCam(); window.scrollTo({ top:0, behavior:'smooth' });
+    $('art').hidden = true; cur = null; $('cuBox').hidden = true; document.body.classList.remove('cambioUb'); resumeCam(); window.scrollTo({ top:0, behavior:'smooth' });
   }
   $('cancel').onclick = () => { note(''); closeArt(); };
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
