@@ -106,7 +106,7 @@ h2{font-size:17px;margin:18px 0 6px}
 #art input.att{border:3px solid var(--y);box-shadow:0 0 0 2px var(--ink) inset;background:#fffbe6;animation:lampeggia 1s step-end infinite}
 @keyframes lampeggia{50%{border-color:var(--ink)}}
 #admBtn{width:100%;margin:8px 0 0;background:var(--ink);color:#fff}
-#stBtn{width:100%;margin:8px 0 0;background:var(--grn);color:#fff;border-color:var(--grn)}
+#stBtn{margin:8px 0 0;background:var(--grn);color:#fff;border-color:var(--grn)}
 #artSt{width:100%;margin:8px 0 0;background:#fff;border:2px solid var(--grn);color:var(--grn);font-weight:800}
 #stBox{position:fixed;inset:0;z-index:40;background:#fff;overflow:auto;padding:0 12px 40px}
 #stBox .top{position:sticky;top:0;background:var(--grn);color:#fff;margin:0 -12px 10px;padding:12px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;z-index:3}
@@ -163,6 +163,16 @@ h2{font-size:17px;margin:18px 0 6px}
 .dsR .i b{display:block}
 .dsR .i span{color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dsR button{min-height:34px;width:34px;padding:0;color:var(--red);border:0;background:transparent;font-size:18px}
+#stRow{display:flex;gap:8px}
+#stRow button{flex:1}
+#crBtn{width:100%;margin:8px 0 0;background:#fff;color:var(--grn);border:2px solid var(--grn);font-weight:800}
+#stArch .seg{display:flex;gap:0;margin:8px 0 2px;border:2px solid var(--grn);border-radius:10px;overflow:hidden}
+#stArch .seg button{flex:1;min-height:40px;border:0;border-radius:0;background:#fff;color:var(--grn);font-size:14px;font-weight:700}
+#stArch .seg button.on{background:var(--grn);color:#fff}
+.arR{border-top:1px solid var(--line);padding:7px 0;font-size:13px}
+.arR b{font-size:14px}
+.arR .d{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arR .m{color:var(--ink)}
 #stArch{margin:16px 0 12px;border:1px solid var(--line);border-radius:12px;padding:10px}
 #stArch summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
 #stArch a{color:var(--grn);font-weight:700}
@@ -195,7 +205,7 @@ h2{font-size:17px;margin:18px 0 6px}
 <body>
 <header><h1>MAGAZZINO Tecnovati Com</h1><button id="who">Operatore</button></header>
 <div id="modes"><button data-m="inv">Inventario</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button></div>
-<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><button id="stBtn" hidden>Stampa cartellini</button><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Stampa</button></div></div>
+<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Stampa</button></div></div>
 <main>
   <div id="reader"></div>
   <p id="camMsg"></p>
@@ -315,10 +325,18 @@ h2{font-size:17px;margin:18px 0 6px}
     <div id="stList"></div>
     <button id="stMore" hidden style="width:100%;margin-top:8px">Mostra altri</button>
     <details id="stArch" open><summary>Cartellini già creati</summary>
+      <div class="seg"><button id="arSt" class="on">Per stampa (PDF)</button><button id="arArt">Per articolo</button></div>
+      <div id="arArtBox" hidden>
+        <input id="arQ" type="search" placeholder="Cerca codice o descrizione" autocomplete="off" style="width:100%;margin-top:8px">
+        <p id="arTot" style="font-size:13px;color:var(--mut);margin:6px 0"></p>
+        <div id="arList"></div>
+      </div>
+      <div id="arStBox">
       <p id="stArchInfo" style="font-size:13px;color:var(--mut);margin:6px 0"></p>
       <div id="stAnnBox" hidden><button id="stAnn" disabled style="width:100%;color:var(--red);border-color:var(--red)">Annulla stampe selezionate</button>
         <p style="font-size:12px;color:var(--mut);margin:4px 0 0">Spunta una o più stampe (per esempio l'ultima) e annullale: il PDF va nel cestino e i cartellini tornano come prima.</p></div>
       <div id="stArchList"></div>
+      </div>
     </details>
   </div>
 </div>
@@ -584,7 +602,7 @@ var RIC = (function () {
   const STAMPA_NOMI = ['mauro', 'pasqualetti', 'jessica', 'jessika', 'jesica', 'jessi'];
   const puoStampare = () => isAdmin() || operatore.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).some(w => STAMPA_NOMI.includes(w));
   let stPinV = store.get('stPin') || (isAdmin() ? store.get('admPin') || '' : '');
-  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('artSt').hidden = !ok; if (!puoStampare()) $('dsBar').hidden = true; }
+  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('crBtn').hidden = !ok; $('artSt').hidden = !ok; if (!puoStampare()) $('dsBar').hidden = true; }
   function stNote(t, err){ const n = $('stMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
   // numero n/N in ordine alfabetico (lo stesso che viene stampato sul cartellino)
   const stNumeri = () => { const o = stFull().slice().sort((a, b) => a.localeCompare(b, 'it', { numeric: true })); const m = {}; o.forEach((c, i) => m[c] = (i + 1) + '/' + o.length); return m; };
@@ -719,6 +737,37 @@ var RIC = (function () {
   setTimeout(dsControlla, 2500);
   setInterval(() => { if (!document.hidden) dsControlla(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dsControlla(); });
+
+  /* elenco per articolo dei cartellini creati */
+  let arDati = null;
+  function arVista(art){
+    $('arSt').classList.toggle('on', !art); $('arArt').classList.toggle('on', art);
+    $('arStBox').hidden = art; $('arArtBox').hidden = !art;
+    if (art) arCarica(); else stArchivio();
+  }
+  function arCarica(){
+    $('arTot').textContent = 'Carico l\'elenco…';
+    run('cartelliniCreati', operatore).then(r => { arDati = r; arDisegna(); })
+      .catch(e => { $('arTot').textContent = 'Elenco non disponibile: ' + (e && e.message ? e.message : e); });
+  }
+  function arDisegna(){
+    if (!arDati) return;
+    const q = stNorm($('arQ').value).split(/\s+/).filter(Boolean);
+    const v = arDati.voci.filter(x => { const t = stNorm(x.codice + ' ' + x.articolo); return q.every(w => t.includes(w)); });
+    $('arTot').textContent = arDati.totale + ' articoli con cartellino creato dall\'app' + (q.length ? ' · trovati ' + v.length : '') + '.';
+    const L = $('arList'); L.textContent = '';
+    v.slice(0, 300).forEach(x => {
+      const r = el('div', 'arR');
+      r.append(el('b', '', x.codice), el('div', 'd', x.articolo),
+        el('div', 'm', x.quando + ' · ' + x.tipo + (x.ubic ? ' · ubic. ' + x.ubic : '') + (x.giacenza !== '' && x.giacenza != null ? ' · giacenza stampata ' + fmt(x.giacenza) : '') + (x.volte > 1 ? ' · stampato ' + x.volte + ' volte' : '')));
+      L.append(r);
+    });
+    if (v.length > 300) L.append(el('p', '', '… e altri ' + (v.length - 300) + ': usa la ricerca.'));
+  }
+  $('arSt').onclick = () => arVista(false);
+  $('arArt').onclick = () => arVista(true);
+  $('arQ').addEventListener('input', arDisegna);
+  $('crBtn').onclick = () => { stApri(); $('stArch').open = true; arVista(true); setTimeout(() => $('stArch').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); };
   function stApri(){
     pauseCam(); $('stBox').hidden = false; window.scrollTo(0, 0); stNote('');
     $('stPinBox').hidden = true; $('stMain').hidden = false;
@@ -931,7 +980,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 j';
+  const VERSIONE = '28.12 k';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
