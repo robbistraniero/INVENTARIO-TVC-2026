@@ -612,13 +612,14 @@ var RIC = (function () {
   const STF = 6, STMAX = 20 * STF;
   let stSlot = (() => { try { const v = JSON.parse(store.get('stSlot') || '[]'); return Array.isArray(v) ? v.map(x => x || '') : []; } catch(e){ return []; } })();
   let stAtt = 0, stView = [], stShown = 60;
+  let stScelta = false;   // true solo se l'utente ha toccato apposta una casella (anche piena, per sostituirla)
   const stFull = () => stSlot.filter(Boolean);
   // sempre fogli interi, sempre almeno una casella libera (se c'è posto), niente fogli vuoti inutili in fondo
   function stNormalizza(){
     while (stSlot.length % STF || !stSlot.length) stSlot.push('');
     while (stSlot.length > STF && !stSlot.slice(-STF).some(Boolean) && stSlot.slice(0, -STF).includes('')) stSlot.length -= STF;
     if (!stSlot.includes('') && stSlot.length < STMAX) for (let i = 0; i < STF; i++) stSlot.push('');
-    if (stAtt < 0 || stAtt >= stSlot.length) stAtt = stSlot.indexOf('');   // una casella piena scelta a mano resta scelta (si sostituisce)
+    if (stAtt < 0 || stAtt >= stSlot.length || (stSlot[stAtt] && !stScelta)) stAtt = stSlot.indexOf('');   // una casella piena resta scelta solo se toccata apposta (si sostituisce)
   }
   const stSalva = () => store.set('stSlot', JSON.stringify(stSlot));
   const stNorm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -644,7 +645,7 @@ var RIC = (function () {
         if (c) { b.append(el('span', 'dd', a ? a.desc : ''));
           const x = el('button', 'x', '✕'); x.setAttribute('aria-label', 'Togli dalla casella ' + (s2 + 1) + ' del foglio ' + (f + 1));
           x.onclick = ev => { ev.stopPropagation(); stSlot[i] = ''; stAtt = i; stSalva(); stFoglio(); stDisegna(); }; b.append(x); }
-        b.onclick = () => { stAtt = i; stFoglio(); stDisegna(); };
+        b.onclick = () => { stAtt = i; stScelta = true; stFoglio(); stDisegna(); };
         F.append(b);
       }
       W.append(h, F);
@@ -656,7 +657,8 @@ var RIC = (function () {
   function stMetti(code){
     stNormalizza();
     let i = stAtt;
-    if (i < 0 || i >= stSlot.length) i = stSlot.indexOf('');
+    if (i < 0 || i >= stSlot.length || (stSlot[i] && !stScelta)) i = stSlot.indexOf('');
+    stScelta = false;
     if (i < 0){ stNote('Raggiunto il massimo di 20 fogli: stampa questi e poi svuota.', true); return false; }
     stSlot[i] = code; stSalva();
     let nx = -1; for (let k = 1; k <= stSlot.length; k++){ const j = (i + k) % stSlot.length; if (!stSlot[j]){ nx = j; break; } }
@@ -1028,7 +1030,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 q';
+  const VERSIONE = '28.12 r';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1302,8 +1304,8 @@ var RIC = (function () {
     document.body.classList.add('camOff');
     try {
       if (!scanner) return;
-      if (IOS && scanner instanceof LettoreNativo){ pauseCam(); const v = document.querySelector('#reader video'); if (v) v.pause(); }   // iPhone: niente nuovo permesso alla riaccensione
-      else if (scanner.getState && scanner.getState() >= 2) await scanner.stop();
+      // fotocamera spenta davvero (si spegne anche la spia verde); con Safari su "Consenti" alla riaccensione non chiede nulla
+      if (scanner.getState && scanner.getState() >= 2) await scanner.stop();
     } catch(e){}
   }
   function camOn(){ if (camBloccata()) return; document.body.classList.remove('camOff'); resumeCam(); }
