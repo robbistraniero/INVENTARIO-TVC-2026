@@ -32,6 +32,7 @@ input{font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:
 #camMsg{text-align:center}
 #camMsg:empty{display:none}
 #camMsg{font-size:14px;color:var(--mut);margin:6px 0}
+#camDiag{font-size:12px;color:var(--mut);margin:4px 0;text-align:center}
 .msg{margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px}
 .err{color:var(--red)}
 #sugg{list-style:none;margin:6px 0 0;padding:0}
@@ -131,6 +132,7 @@ h2{font-size:17px;margin:18px 0 6px}
 <main>
   <div id="reader"></div>
   <p id="camMsg"></p>
+  <p id="camDiag" hidden></p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button id="camBtn" hidden>Riavvia fotocamera</button>
     <input id="photo" type="file" accept="image/*" capture="environment" hidden>
@@ -517,7 +519,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '23.12 h17c';
+  const VERSIONE = '28.12 a';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -532,22 +534,34 @@ var RIC = (function () {
     let stato = 1, stream = null, video = null, det = null, onOk = null, lavoro = false, giro = 0;
     // Android: lettore nativo sull'intero fotogramma. iPhone: jsQR sul centro dell'immagine
     // (dove c'è il mirino giallo) a piena risoluzione, così legge anche QR piccoli e da lontano.
-    let cv = null, cx = null, ultimo = 0;
-    const leggiJs = () => {
-      const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return null;
-      const lato = Math.round(Math.min(vw, vh) * 0.85), sx = Math.round((vw - lato) / 2), sy = Math.round((vh - lato) / 2);
-      const out = Math.min(lato, 720);
+    let cv = null, cx = null, ultimo = 0, passo = 0;
+    // jsQR su un ritaglio del fotogramma: frazione = lato del quadrato centrale, max = risoluzione di lavoro
+    const prova = (src, frazione, max, inv) => {
+      const vw = src.videoWidth || src.width, vh = src.videoHeight || src.height; if (!vw || !vh) return null;
+      let w, h, sx, sy;
+      if (frazione){ w = h = Math.round(Math.min(vw, vh) * frazione); sx = Math.round((vw - w) / 2); sy = Math.round((vh - h) / 2); }
+      else { w = vw; h = vh; sx = 0; sy = 0; }
+      const k = Math.min(1, max / Math.max(w, h)), ow = Math.round(w * k), oh = Math.round(h * k);
       if (!cv){ cv = document.createElement('canvas'); cx = cv.getContext('2d', { willReadFrequently: true }); }
-      if (cv.width !== out){ cv.width = out; cv.height = out; }
-      cx.drawImage(video, sx, sy, lato, lato, 0, 0, out, out);
-      const im = cx.getImageData(0, 0, out, out);
-      const r = window.jsQR(im.data, out, out, { inversionAttempts: 'dontInvert' });
-      return r ? r.data : null;
+      if (cv.width !== ow || cv.height !== oh){ cv.width = ow; cv.height = oh; }
+      cx.drawImage(src, sx, sy, w, h, 0, 0, ow, oh);
+      const r = window.jsQR(cx.getImageData(0, 0, ow, oh).data, ow, oh, { inversionAttempts: inv || 'dontInvert' });
+      return r && r.data ? r.data : null;
+    };
+    // a turno tre modi diversi: centro, centro ingrandito (QR piccoli/lontani), immagine intera
+    const MODI = [[0.85, 720], [0.5, 640], [0, 900, 'attemptBoth']];
+    const leggiJs = () => { const m = MODI[passo++ % MODI.length]; return prova(video, m[0], m[1], m[2]); };
+    // lettura approfondita di un singolo fotogramma (tocco sul riquadro)
+    this.leggiFermo = () => {
+      if (!video || !video.videoWidth || !window.jsQR) return null;
+      const modi = [[0.85, 1200, 'attemptBoth'], [0.6, 1000, 'attemptBoth'], [0, 1400, 'attemptBoth'], [0.4, 800, 'attemptBoth']];
+      for (const m of modi){ const t = prova(video, m[0], m[1], m[2]); if (t) return t; }
+      return null;
     };
     const ciclo = async () => {
       if (stato === 1) return;
       const ora = performance.now();
-      if (stato === 2 && !lavoro && video && video.readyState >= 2 && (det || ora - ultimo > 90)){
+      if (stato === 2 && !lavoro && video && video.readyState >= 2 && (det || ora - ultimo > 70)){
         lavoro = true; ultimo = ora;
         try {
           DIAG.letture++;
@@ -752,6 +766,22 @@ var RIC = (function () {
     } catch(e){ note('QR non letto: riprova più vicino e con più luce, oppure cerca il codice a mano.', true); }
   });
   $('camBtn').onclick = startCam;
+  // Tocco sul riquadro: lettura approfondita del fotogramma (utile su iPhone meno recenti).
+  // Pressione lunga (1 s): mostra/nasconde la riga di diagnosi.
+  (() => {
+    const r = $('reader'); let tLungo = 0, lungo = false;
+    r.addEventListener('touchstart', () => { lungo = false; clearTimeout(tLungo); tLungo = setTimeout(() => { lungo = true; $('camDiag').hidden = !$('camDiag').hidden; }, 1000); }, { passive: true });
+    ['touchend','touchcancel','touchmove'].forEach(e => r.addEventListener(e, () => clearTimeout(tLungo), { passive: true }));
+    r.addEventListener('click', () => {
+      if (lungo || busy || !$('art').hidden || !(scanner instanceof LettoreNativo) || !scanner.leggiFermo) return;
+      note('Lettura del QR…');
+      setTimeout(() => {
+        let t = null; try { t = scanner.leggiFermo(); } catch(e){}
+        if (t){ note(''); lastScan = { code:'', t:0 }; bloccato = { code: '', visto: 0 }; onScan(t); }
+        else note('QR non letto: avvicinati (15-25 cm), tieni fermo il telefono e ritocca il riquadro.', true);
+      }, 30);
+    });
+  })();
   function pauseCam(){ try { if (scanner && scanner.getState && scanner.getState() === 2) scanner.pause(true); } catch(e){} }
   function resumeCam(){
     try {
