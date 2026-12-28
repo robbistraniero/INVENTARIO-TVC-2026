@@ -154,7 +154,13 @@ body.chiediNome #reader{visibility:hidden}
 #assBox{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:10px;border:2px dashed var(--line);border-radius:12px;font-size:14px;line-height:1.3;cursor:pointer}
 #assBox input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--grn)}
 #assBox:has(input:checked){border-color:var(--grn);background:#eef7f0}
-#dsBar{display:flex;gap:8px;align-items:center;margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#fff3c4;border:2px solid #e0b400;font-size:14px;font-weight:700;animation:dsPulse 1.6s ease-in-out 3}
+#dsBar{display:flex;gap:8px;align-items:center;margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#f4f4f2;border:2px solid var(--line);font-size:14px;font-weight:700;cursor:pointer}
+#dsBar.pieno{background:#fff3c4;border-color:#e0b400;animation:dsPulse 1.6s ease-in-out infinite}
+#dsAlert{position:fixed;inset:0;z-index:58;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+#dsAlert>div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%;border-top:8px solid #e0b400}
+#dsAlert h3{margin:0 0 6px;font-size:19px}
+#dsAlert .b{display:flex;gap:8px;margin-top:14px}
+#dsAlert .b button{flex:1;min-height:50px}
 #dsBar span{flex:1}
 #dsBar button{min-height:44px;background:var(--grn);color:#fff;border-color:var(--grn);white-space:nowrap}
 @keyframes dsPulse{50%{box-shadow:0 0 0 6px rgba(224,180,0,.35)}}
@@ -211,7 +217,7 @@ body.chiediNome #reader{visibility:hidden}
 <body>
 <header><h1>MAGAZZINO Tecnovati Com</h1><button id="who">Operatore</button></header>
 <div id="modes"><button data-m="inv">Inventario</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button></div>
-<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Stampa</button></div></div>
+<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Apri</button></div></div>
 <main>
   <div id="reader"></div>
   <p id="camMsg"></p>
@@ -266,8 +272,7 @@ body.chiediNome #reader{visibility:hidden}
       <button data-k="0" style="grid-column:span 4">0</button>
     </div>
     <div id="movWarn"></div>
-    <label id="assBox"><input type="checkbox" id="ass"> <span><b>Cartellino assente</b>: va stampato (con ubicazione e quantità già scritte)</span></label>
-    <button id="artSt" hidden>Metti nel foglio cartellini da stampare</button>
+    <label id="assBox"><input type="checkbox" id="ass"> <span><b>Cartellino mancante</b>: spunta e salva, va da solo nei cartellini da stampare (con ubicazione e quantità già scritte)</span></label>
     <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
   </div>
 
@@ -314,7 +319,7 @@ body.chiediNome #reader{visibility:hidden}
     <p style="margin:0 0 6px;font-size:14px">Ogni foglio A4 ha 6 cartellini, disposti come escono dalla stampante. Tocca una casella per sceglierla, poi tocca un articolo dall'elenco. Quando le caselle finiscono si aggiunge un foglio nuovo.</p>
     <div id="dsBox" hidden>
       <div class="h"><b id="dsTit"></b></div>
-      <p style="font-size:12px;color:var(--mut);margin:2px 0 6px">Articoli segnati dagli operatori con "Cartellino assente": escono già con ubicazione e quantità.</p>
+      <p style="font-size:12px;color:var(--mut);margin:2px 0 6px">Articoli segnati dagli operatori con "Cartellino mancante": escono già con ubicazione e quantità.</p>
       <div class="b"><button id="dsFogli">Metti nelle caselle i fogli completi</button><button id="dsTutti">Metti tutti</button></div>
       <div id="dsList"></div>
     </div>
@@ -351,9 +356,14 @@ body.chiediNome #reader{visibility:hidden}
   <div class="az"><button id="pdfPrint" class="pp">Stampa (bianco e nero)</button></div>
   <div class="az"><button id="pdfShare">Invia / condividi</button><button id="pdfDl">Scarica PDF</button></div>
   <p id="pdfPag" style="font-size:13px;color:var(--mut);margin:6px 0"></p>
-  <p style="font-size:12px;color:var(--mut);margin:0 0 8px">Stampa su cartoncino giallo A4, scala 100% (dimensioni effettive), solo fronte.</p>
+  <p id="pdfHint" style="font-size:12px;color:var(--mut);margin:0 0 8px">Stampa su cartoncino giallo A4, scala 100% (dimensioni effettive), solo fronte.</p>
   <div id="pdfPagine"></div>
 </div>
+<div id="dsAlert" hidden><div>
+  <h3>🖨️ Foglio di cartellini completo</h3>
+  <p id="dsAlTxt" style="margin:0"></p>
+  <div class="b"><button id="dsAlDopo">Dopo</button><button id="dsAlGo" style="background:var(--grn);color:#fff;border-color:var(--grn)">Stampa ora</button></div>
+</div></div>
 <div id="busyOv" hidden><div class="bx">
   <div class="lg"><div class="ring"></div><img class="ghost" alt="" src="data:image/png;base64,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"><img class="fill" id="busyFill" alt="" src="data:image/png;base64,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"></div>
   <div id="busyTxt"></div><div id="busyPct">0%</div>
@@ -613,7 +623,7 @@ var RIC = (function () {
   const STAMPA_NOMI = ['mauro', 'pasqualetti', 'jessica', 'jessika', 'jesica', 'jessi'];
   const puoStampare = () => isAdmin() || operatore.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).some(w => STAMPA_NOMI.includes(w));
   let stPinV = store.get('stPin') || (isAdmin() ? store.get('admPin') || '' : '');
-  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('crBtn').hidden = !ok; $('artSt').hidden = !ok; if (!puoStampare()) $('dsBar').hidden = true; }
+  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('crBtn').hidden = !ok; if (!puoStampare()) $('dsBar').hidden = true; }
   function stNote(t, err){ const n = $('stMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
   // numero n/N in ordine alfabetico (lo stesso che viene stampato sul cartellino)
   const stNumeri = () => { const o = stFull().slice().sort((a, b) => a.localeCompare(b, 'it', { numeric: true })); const m = {}; o.forEach((c, i) => m[c] = (i + 1) + '/' + o.length); return m; };
@@ -704,32 +714,42 @@ var RIC = (function () {
     riempi('stG', CAT.map(a => stGruppo(a[0]))); riempi('stU', CAT.map(a => a[2]));
   }
 
-  /* cartellini assenti segnati dagli operatori: avviso quando c'è almeno un foglio completo da 6 */
+  /* cartellini mancanti segnati dagli operatori: sezione sempre visibile + avviso quando si completa un foglio da 6 */
   let dsDati = { n: 0, fogli: 0, voci: [] }, dsFogliVisti = Number(store.get('dsFogli') || 0), dsT = null;
   function dsControlla(){
     if (!puoStampare()) { $('dsBar').hidden = true; return; }
     clearTimeout(dsT); dsT = setTimeout(() => run('daStampare', operatore).then(r => {
       dsDati = r; r.voci = r.voci || [];
-      $('dsBar').hidden = !r.fogli;
-      if (r.fogli){
-        $('dsTxt').textContent = r.n + ' cartellini assenti da stampare: ' + r.fogli + (r.fogli === 1 ? ' foglio completo' : ' fogli completi') + ' da 6.';
-        if (r.fogli > dsFogliVisti){ try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch(e){} }
+      $('dsBar').hidden = !r.n; $('dsBar').classList.toggle('pieno', r.fogli > 0);
+      $('dsTxt').textContent = 'Cartellini mancanti da stampare: ' + r.n + (r.fogli ? ' · ' + r.fogli + (r.fogli === 1 ? ' foglio completo' : ' fogli completi') + ' da 6' : ' (foglio completo a 6)');
+      $('dsGo').textContent = r.fogli ? 'Stampa' : 'Apri';
+      if (r.fogli > dsFogliVisti){
+        try { navigator.vibrate && navigator.vibrate([150, 80, 150, 80, 150]); } catch(e){}
+        $('dsAlTxt').textContent = 'Ci sono ' + r.n + ' cartellini mancanti da stampare: ' + r.fogli + (r.fogli === 1 ? ' foglio A4 completo' : ' fogli A4 completi') + ' da 6, già con ubicazione e quantità. Stampali e portali in magazzino pronti da appendere.';
+        if ($('stBox').hidden && $('nameBox').hidden) $('dsAlert').hidden = false;
       }
       dsFogliVisti = r.fogli; store.set('dsFogli', String(r.fogli));
       if (!$('stBox').hidden) dsDisegna();
     }).catch(() => {}), 300);
   }
+  function dsSezione(caricaFogli){
+    $('dsAlert').hidden = true; stApri();
+    if (caricaFogli && dsDati.fogli && !dsDati.voci.slice(0, dsDati.fogli * 6).every(v => stSlot.includes(v.codice))) dsMetti(dsDati.fogli * 6);
+    setTimeout(() => $('dsBox').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+  }
+  $('dsAlDopo').onclick = () => { $('dsAlert').hidden = true; };
+  $('dsAlGo').onclick = () => dsSezione(true);
   function dsDisegna(){
     const r = dsDati, B = $('dsBox'); B.hidden = !r.n;
     if (!r.n) return;
-    $('dsTit').textContent = 'Cartellini assenti da stampare: ' + r.n + (r.fogli ? ' (' + r.fogli + (r.fogli === 1 ? ' foglio completo)' : ' fogli completi)') : ' (per un foglio ne servono 6)');
+    $('dsTit').textContent = 'Cartellini mancanti da stampare: ' + r.n + (r.fogli ? ' (' + r.fogli + (r.fogli === 1 ? ' foglio completo)' : ' fogli completi)') : ' (per un foglio ne servono 6)');
     $('dsFogli').disabled = !r.fogli; $('dsFogli').textContent = r.fogli ? 'Metti nelle caselle ' + (r.fogli * 6) + ' (fogli completi)' : 'Fogli completi: nessuno';
     const L = $('dsList'); L.textContent = '';
     r.voci.forEach(v => {
       const row = el('div', 'dsR' + (stSlot.includes(v.codice) ? ' dentro' : '')), i = el('div', 'i');
-      i.append(el('b', '', v.codice + (stSlot.includes(v.codice) ? ' ✓' : '')), el('span', '', v.articolo + ' · ' + v.motivo.replace('Cartellino assente ', '') + ' · ' + v.quando));
+      i.append(el('b', '', v.codice + (stSlot.includes(v.codice) ? ' ✓' : '')), el('span', '', v.articolo + ' · ' + v.motivo.replace(/Cartellino (assente|mancante) /, '') + ' · ' + v.quando));
       const x = el('button', '', '✕'); x.title = 'Togli dalla lista (segnato per errore)';
-      x.onclick = () => { if (!confirm('Togliere ' + v.codice + ' dalla lista dei cartellini assenti?')) return;
+      x.onclick = () => { if (!confirm('Togliere ' + v.codice + ' dalla lista dei cartellini mancanti?')) return;
         run('daStampareTogli', operatore, stPinV, v.codice).then(rr => { dsDati = rr; rr.voci = rr.voci || []; dsDisegna(); dsControlla(); }).catch(e => stNote('Non riuscito: ' + (e && e.message ? e.message : e), true)); };
       row.append(i, x); L.append(row);
     });
@@ -739,12 +759,13 @@ var RIC = (function () {
     if (!nuovi.length){ stNote('Sono già tutti nelle caselle.'); return; }
     stSlot = stFull().concat(nuovi); stSalva();
     $('stOrd').onclick();   // in ordine A→Z, disposti per il taglio
-    stNote(nuovi.length + ' cartellini assenti messi nelle caselle e ordinati per il taglio. Premi "Crea e apri PDF".');
+    stNote(nuovi.length + ' cartellini mancanti messi nelle caselle e ordinati per il taglio. Premi "Crea e apri PDF".');
     dsDisegna(); window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   $('dsFogli').onclick = () => dsMetti(dsDati.fogli * 6);
   $('dsTutti').onclick = () => dsMetti(dsDati.n);
-  $('dsGo').onclick = () => { stApri(); dsControlla(); };
+  $('dsGo').onclick = ev => { ev.stopPropagation(); dsSezione(dsDati.fogli > 0); dsControlla(); };
+  $('dsBar').onclick = () => { dsSezione(false); dsControlla(); };
   setTimeout(dsControlla, 2500);
   setInterval(() => { if (!document.hidden) dsControlla(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) dsControlla(); });
@@ -800,14 +821,7 @@ var RIC = (function () {
   $('stMore').onclick = () => { stShown += 100; stDisegna(); };
   $('stSvuota').onclick = () => { if (!confirm('Svuotare tutti i fogli dei cartellini?')) return; stSlot = []; stAtt = 0; stSalva(); stFoglio(); stDisegna(); stNote(''); };
   // dalla scheda articolo (QR sparato in Carico): mette l'articolo nella prossima casella libera
-  $('artSt').onclick = () => {
-    if (!cur) return;
-    if (stSlot.includes(cur.code)){ const i = stSlot.indexOf(cur.code); note(cur.code + ' è già nei cartellini da stampare (foglio ' + (Math.floor(i / STF) + 1) + ', casella ' + (i % STF + 1) + ').'); return; }
-    stNormalizza(); if (stAtt < 0 || stSlot[stAtt]) stAtt = stSlot.indexOf('');
-    const k = stAtt; if (!stMetti(cur.code)){ note('Raggiunto il massimo di 20 fogli: apri "Stampa cartellini" e stampa.', true); return; }
-    stNote('');
-    note(cur.code + ' nei cartellini da stampare: foglio ' + (Math.floor(k / STF) + 1) + ', casella ' + (k % STF + 1) + ' (' + stFull().length + ' in tutto).');
-  };
+
   const STAMPA_INFO = 'Stampa su cartoncino giallo A4, scala 100% (dimensioni effettive), solo fronte.';
   const b64Blob = b64 => { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: 'application/pdf' }); };
   // Crea i cartellini: PDF salvato in archivio (Drive), caselle svuotate per la prossima volta, PDF aperto nell'app
@@ -892,6 +906,7 @@ var RIC = (function () {
     pdfCorrente = f;
     pauseCam();
     $('pdfV').hidden = false; $('pdfTit').textContent = f.nome; $('pdfPag').textContent = 'Apro il PDF…';
+    if (IOS) $('pdfHint').textContent = 'Su iPhone/iPad "Stampa" apre il menu Condividi: scegli Stampa, poi Bianco e nero. Cartoncino giallo A4, solo fronte.';
     const W = $('pdfPagine'); W.textContent = '';
     try { $('pdfShare').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([f.blob], f.nome, { type: 'application/pdf' })] })); } catch(e){ $('pdfShare').hidden = true; }
     try {
@@ -927,7 +942,21 @@ var RIC = (function () {
     try { await navigator.share({ files: [new File([f.blob], f.nome, { type: 'application/pdf' })], title: f.nome }); }
     catch(e){ if (!(e && e.name === 'AbortError')) $('pdfDl').onclick(); }
   };
-  $('pdfPrint').onclick = () => { if ($('pdfPagine').children.length) window.print(); else $('pdfShare').hidden ? $('pdfDl').onclick() : $('pdfShare').onclick(); };
+  // iPhone/iPad: la stampa di Safari aggiunge sempre intestazione e piè di pagina (indirizzo, data, pagine).
+  // Lì si stampa il PDF vero dal menu Condividi › Stampa: esce pulito, a dimensione reale.
+  $('pdfPrint').onclick = async () => {
+    const f = pdfCorrente; if (!f) return;
+    if (IOS){
+      const file = new File([f.blob], f.nome, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })){
+        try { await navigator.share({ files: [file], title: f.nome }); return; }
+        catch(e){ if (e && e.name === 'AbortError') return; }
+      }
+      // senza menu Condividi: il PDF si apre nel visore di Safari, da lì Condividi › Stampa
+      const url = URL.createObjectURL(f.blob); location.assign(url); return;
+    }
+    if ($('pdfPagine').children.length) window.print(); else $('pdfShare').hidden ? $('pdfDl').onclick() : $('pdfShare').onclick();
+  };
   function admRiga(x){
     const box = el('div', 'admR'), inv = x.tipo === 'Inventario';
     const h = el('div', 'h'); h.append(el('span', 't', x.tipo), el('span', '', x.quando));
@@ -996,7 +1025,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 m';
+  const VERSIONE = '28.12 o';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1502,7 +1531,7 @@ var RIC = (function () {
     const base = fmt(v) + ' ' + (c.um || '') + ' di ' + c.code + ' in ' + u.join('-');
     lastSaved = { id: d.id, fn: 'annullaConteggio' };
     mostraInviato('Inviato: ' + base + ' (salvataggio…).');
-    accoda('salvaConteggio', d, r => { if (lastSaved && lastSaved.id === d.id) $('undoTxt').textContent = 'Salvato: ' + base + ' (totale ' + fmt(r.totale) + ')' + (d.senzaCartellino ? ' · cartellino da stampare' : '') + '.'; if (d.senzaCartellino) dsControlla(); });
+    accoda('salvaConteggio', d, r => { if (lastSaved && lastSaved.id === d.id) $('undoTxt').textContent = 'Salvato: ' + base + ' (totale ' + fmt(r.totale) + ')' + (d.senzaCartellino ? ' · messo nei cartellini mancanti da stampare' : '') + '.'; if (d.senzaCartellino) dsControlla(); });
     closeArt();
   }
 
