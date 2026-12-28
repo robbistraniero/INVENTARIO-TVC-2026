@@ -693,7 +693,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 b';
+  const VERSIONE = '28.12 c';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -747,6 +747,7 @@ var RIC = (function () {
       giro = requestAnimationFrame(ciclo);
     };
     this.getState = () => stato;
+    this.vivo = () => { try { const t = stream && stream.getVideoTracks()[0]; return !!(t && t.readyState === 'live'); } catch(e){ return false; } };
     this.start = async (_cfg, _c, ok) => {
       onOk = ok;
       if (!det && QR_DET) det = new BarcodeDetector({ formats: ['qr_code'] });
@@ -961,7 +962,7 @@ var RIC = (function () {
     try {
       if (document.hidden) return;
       const st = scanner && scanner.getState ? scanner.getState() : 0;
-      if (st === 3) scanner.resume(); else if (st !== 2) startCam();
+      if (st === 3 && (!scanner.vivo || scanner.vivo())) scanner.resume(); else if (st !== 2) startCam();
     } catch(e){}
   }
   // Risparmio batteria: fotocamera spenta quando si passa a un'altra app o si blocca lo schermo
@@ -969,11 +970,17 @@ var RIC = (function () {
     try { if (scanner && scanner.getState && scanner.getState() >= 2) await scanner.stop(); } catch(e){}
     $('camMsg').textContent = 'Fotocamera spenta per risparmiare batteria.';
   }
+  // iPhone: Safari richiede di nuovo il permesso ogni volta che la fotocamera viene spenta e riaccesa.
+  // Lì la fotocamera non si spegne mai: si mette solo in pausa la lettura (iOS la sospende da solo in sottofondo)
+  // e al ritorno si riusa lo stesso flusso se è ancora attivo.
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopCam();
-    else if ($('art').hidden) startCam();   // con un articolo aperto riparte alla chiusura
+    if (document.hidden){ if (IOS) pauseCam(); else stopCam(); return; }
+    if (!$('art').hidden || !$('admBox').hidden || !$('stBox').hidden) return;   // riparte alla chiusura
+    if (IOS && scanner && scanner.vivo && scanner.vivo() && scanner.getState() === 3) scanner.resume();
+    else startCam();
   });
-  window.addEventListener('pagehide', stopCam);
+  window.addEventListener('pagehide', () => { if (!IOS) stopCam(); });
   function onScan(txt){
     if (busy || !$('art').hidden) return;
     const code = codeFrom(txt);
