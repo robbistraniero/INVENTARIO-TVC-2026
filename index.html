@@ -257,7 +257,7 @@ h2{font-size:17px;margin:18px 0 6px}
 <div id="stBox" hidden>
   <div class="top"><span>Stampa cartellini</span><button id="stClose">Chiudi</button></div>
   <div id="stPinBox" hidden>
-    <p>Funzione riservata all'amministratore. Inserisci il PIN.</p>
+    <p>Stampa cartellini: inserisci il PIN di stampa.</p>
     <input id="stPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
     <button id="stPinOk" style="width:100%;margin-top:10px;background:var(--ink);color:#fff">Entra</button>
   </div>
@@ -533,7 +533,11 @@ var RIC = (function () {
   }
   const stSalva = () => { stCache = null; store.set('stSlot', JSON.stringify(stSlot)); };
   const stNorm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  function stBtnShow(){ const ok = isAdmin() && mode === 'car'; $('stBtn').hidden = !ok; $('artSt').hidden = !ok; }
+  // stampa cartellini: Roberto, Mauro, Jessica (il nome deve iniziare così; il server controlla anche il PIN di stampa)
+  const STAMPA_NOMI = ['mauro', 'jessica'];
+  const puoStampare = () => isAdmin() || STAMPA_NOMI.includes(operatore.trim().toLowerCase().split(/\s+/)[0]);
+  let stPinV = store.get('stPin') || (isAdmin() ? store.get('admPin') || '' : '');
+  function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('artSt').hidden = !ok; }
   function stNote(t, err){ const n = $('stMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
   // numero n/N in ordine alfabetico (lo stesso che viene stampato sul cartellino)
   const stNumeri = () => { const o = stFull().slice().sort((a, b) => a.localeCompare(b, 'it', { numeric: true })); const m = {}; o.forEach((c, i) => m[c] = (i + 1) + '/' + o.length); return m; };
@@ -625,7 +629,7 @@ var RIC = (function () {
   }
   function stApri(){
     pauseCam(); $('stBox').hidden = false; window.scrollTo(0, 0); stNote('');
-    if (!admPin){ $('stPinBox').hidden = false; $('stMain').hidden = true; setTimeout(() => $('stPin').focus(), 100); return; }
+    if (!stPinV){ $('stPinBox').hidden = false; $('stMain').hidden = true; setTimeout(() => $('stPin').focus(), 100); return; }
     $('stPinBox').hidden = true; $('stMain').hidden = false;
     stOpzioni(); stFoglio(); stFiltra();
   }
@@ -633,8 +637,8 @@ var RIC = (function () {
   $('stBtn').onclick = stApri; $('stClose').onclick = stChiudi;
   $('stPinOk').onclick = () => {
     const p = $('stPin').value.trim(); if (!p) return;
-    runAttesa('Verifico il PIN…', 1500, 'adminVerifica', operatore, p)
-      .then(() => { admPin = p; store.set('admPin', p); $('stPin').value = ''; stApri(); })
+    runAttesa('Verifico il PIN…', 1500, 'stampaVerifica', operatore, p)
+      .then(() => { stPinV = p; store.set('stPin', p); $('stPin').value = ''; stApri(); })
       .catch(e => stNote(e && e.message ? e.message : 'PIN non valido', true));
   };
   let stT = null;
@@ -656,7 +660,7 @@ var RIC = (function () {
   function stPrepara(){
     const chiave = JSON.stringify(stSlot);
     if (stCache && stCache.chiave === chiave) return Promise.resolve(stCache);
-    return runAttesa('Preparo i cartellini…', 4000 + 1500 * Math.ceil(stFull().length / STF), 'adminCartelliniPdf', operatore, admPin, stSlot).then(r => {
+    return runAttesa('Preparo i cartellini…', 4000 + 1500 * Math.ceil(stFull().length / STF), 'adminCartelliniPdf', operatore, stPinV, stSlot).then(r => {
       const bin = atob(r.pdf), u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       stCache = { chiave, nome: r.nome, n: r.stampati, fogli: r.fogli, blob: new Blob([u8], { type: 'application/pdf' }), nuovo: true,
@@ -665,7 +669,7 @@ var RIC = (function () {
       return stCache;
     }).catch(e => {
       const m = e && e.message ? e.message : String(e);
-      if (/PIN/i.test(m)){ admPin = ''; store.set('admPin', ''); stApri(); }
+      if (/PIN/i.test(m)){ stPinV = ''; store.set('stPin', ''); stApri(); }
       stNote('Cartellini non creati: ' + m, true); throw e;
     });
   }
@@ -703,7 +707,7 @@ var RIC = (function () {
   const stFileCache = {};
   function stArchivio(){
     $('stArchInfo').textContent = 'Carico l\'archivio…';
-    run('adminStampe', operatore, admPin).then(r => {
+    run('adminStampe', operatore, stPinV).then(r => {
       const I = $('stArchInfo'); I.textContent = '';
       I.append('Ogni PDF creato viene salvato su Google Drive nella cartella "' + r.nomeCartella + '" ed elencato nel foglio "Stampe cartellini". ');
       if (r.cartella){ const a = el('a', '', 'Apri la cartella su Drive'); a.href = r.cartella; a.target = '_blank'; a.rel = 'noopener'; I.append(a); }
@@ -736,7 +740,7 @@ var RIC = (function () {
       else stNote('Inviato alla stampa: ' + c.nome + '.' + STAMPA_INFO);
     };
     if (stFileCache[x.id]) return vai(stFileCache[x.id]);
-    runAttesa('Recupero il PDF da Drive…', 3000, 'adminStampaFile', operatore, admPin, x.id).then(r => {
+    runAttesa('Recupero il PDF da Drive…', 3000, 'adminStampaFile', operatore, stPinV, x.id).then(r => {
       const bin = atob(r.pdf), u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       stFileCache[x.id] = { nome: r.nome, blob: new Blob([u8], { type: 'application/pdf' }) };
@@ -827,7 +831,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 e';
+  const VERSIONE = '28.12 f';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
