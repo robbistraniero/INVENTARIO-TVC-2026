@@ -86,6 +86,8 @@ h2{font-size:17px;margin:18px 0 6px}
 #mine li b{display:block;overflow-wrap:anywhere}
 #mine li b.riga1{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mine li b.riga1 strong{font-weight:700}
+body.camOff #reader{display:none}
+body.camOff #camMsg{display:none}
 #nameBox{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 body.chiediNome #reader{visibility:hidden}
 #nameBox div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}
@@ -801,12 +803,12 @@ var RIC = (function () {
   $('arQ').addEventListener('input', arDisegna);
   $('crBtn').onclick = () => { stApri(); $('stArch').open = true; arVista(true); setTimeout(() => $('stArch').scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); };
   function stApri(){
-    pauseCam(); $('stBox').hidden = false; window.scrollTo(0, 0); stNote('');
+    $('stBox').hidden = false; camOff(); window.scrollTo(0, 0); stNote('');
     $('stPinBox').hidden = true; $('stMain').hidden = false;
     stOpzioni(); stFoglio(); stFiltra(); dsDisegna();
     if ($('stArch').open) stArchivio();
   }
-  function stChiudi(){ $('stBox').hidden = true; if ($('art').hidden) resumeCam(); }
+  function stChiudi(){ $('stBox').hidden = true; camOn(); }
   $('stBtn').onclick = stApri; $('stClose').onclick = stChiudi;
   $('stPinOk').onclick = () => {
     const p = $('stPin').value.trim(); if (!p) return;
@@ -929,7 +931,7 @@ var RIC = (function () {
       $('pdfPag').textContent = 'Anteprima non disponibile su questo telefono: usa "Invia / condividi" o "Scarica".';
     }
   }
-  function pdfChiudi(){ $('pdfV').hidden = true; pdfCorrente = null; $('pdfPagine').textContent = ''; if ($('stBox').hidden && $('art').hidden) resumeCam(); }
+  function pdfChiudi(){ $('pdfV').hidden = true; pdfCorrente = null; $('pdfPagine').textContent = ''; camOn(); }
   $('pdfClose').onclick = pdfChiudi;
   $('pdfDl').onclick = () => {
     const f = pdfCorrente; if (!f) return;
@@ -1025,7 +1027,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 o';
+  const VERSIONE = '28.12 p';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1290,9 +1292,24 @@ var RIC = (function () {
     });
   })();
   function pauseCam(){ try { if (scanner && scanner.getState && scanner.getState() === 2) scanner.pause(true); } catch(e){} }
+  // fotocamera spenta mentre si usa la stampa cartellini o si cerca un codice a mano
+  const cercaAMano = () => document.activeElement === $('q') || $('q').value.trim() !== '';
+  function camBloccata(){
+    return !$('stBox').hidden || !$('pdfV').hidden || !$('admBox').hidden || !$('art').hidden || cercaAMano();
+  }
+  async function camOff(){
+    document.body.classList.add('camOff');
+    try {
+      if (!scanner) return;
+      if (IOS && scanner instanceof LettoreNativo){ pauseCam(); const v = document.querySelector('#reader video'); if (v) v.pause(); }   // iPhone: niente nuovo permesso alla riaccensione
+      else if (scanner.getState && scanner.getState() >= 2) await scanner.stop();
+    } catch(e){}
+  }
+  function camOn(){ if (camBloccata()) return; document.body.classList.remove('camOff'); resumeCam(); }
   function resumeCam(){
     try {
-      if (document.hidden) return;
+      if (document.hidden || camBloccata()) return;
+      document.body.classList.remove('camOff');
       const st = scanner && scanner.getState ? scanner.getState() : 0;
       if (st === 3 && (!scanner.vivo || scanner.vivo())) scanner.resume(); else if (st !== 2) startCam();
     } catch(e){}
@@ -1308,7 +1325,7 @@ var RIC = (function () {
   const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden){ if (IOS) pauseCam(); else stopCam(); return; }
-    if (!$('art').hidden || !$('admBox').hidden || !$('stBox').hidden) return;   // riparte alla chiusura
+    if (camBloccata()) return;   // riparte alla chiusura
     if (IOS && scanner && scanner.vivo && scanner.vivo() && scanner.getState() === 3) scanner.resume();
     else startCam();
   });
@@ -1330,6 +1347,9 @@ var RIC = (function () {
   /* ricerca manuale */
   let qTimer = null;
   $('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(cercaQ, 250); });
+  $('q').addEventListener('focus', camOff);
+  $('q').addEventListener('blur', () => setTimeout(camOn, 300));   // riparte se il campo resta vuoto
+  $('q').addEventListener('input', () => { if (!$('q').value.trim() && document.activeElement !== $('q')) camOn(); });
   function cercaQ(){
     const v = $('q').value.trim(), ul = $('sugg'); ul.textContent = '';
     if (v.length < 2) return;
