@@ -110,10 +110,12 @@ h2{font-size:17px;margin:18px 0 6px}
 #artSt{width:100%;margin:8px 0 0;background:#fff;border:2px solid var(--grn);color:var(--grn);font-weight:800}
 #stBox{position:fixed;inset:0;z-index:40;background:#fff;overflow:auto;padding:0 12px 40px}
 #stBox .top{position:sticky;top:0;background:var(--grn);color:#fff;margin:0 -12px 10px;padding:12px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;z-index:3}
-#stFoglio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff7c2;border:2px dashed #b9a23a;border-radius:10px;padding:6px}
+#stFogli h3{margin:10px 0 4px;font-size:15px;display:flex;justify-content:space-between}
+#stFogli h3 span{font-weight:400;color:var(--mut);font-size:13px}
+.stFoglio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#fff7c2;border:2px dashed #b9a23a;border-radius:10px;padding:6px}
 .stC{position:relative;min-height:96px;border:2px solid var(--line);border-radius:8px;background:#fff;padding:6px 6px 4px;text-align:left;font-size:12px;line-height:1.25;cursor:pointer;display:flex;flex-direction:column;gap:2px}
 .stC.att{border:3px solid var(--grn);box-shadow:0 0 0 2px #fff inset,0 0 0 1px var(--grn)}
-.stC .nn{font-size:11px;color:var(--mut);font-weight:700}
+.stC .nn{font-size:11px;color:var(--mut);font-weight:700;padding-right:22px}
 .stC .cc{font-weight:800;font-size:12.5px;word-break:break-all}
 .stC .dd{color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .stC .x{position:absolute;top:2px;right:2px;min-height:28px;width:28px;padding:0;border:0;background:transparent;font-size:18px;color:var(--red)}
@@ -130,6 +132,15 @@ h2{font-size:17px;margin:18px 0 6px}
 .stR.dentro{background:#eef7f0}
 .stAz{display:flex;gap:8px;margin:10px 0}
 .stAz button{flex:1;min-height:50px}
+#stArch{margin:6px 0 12px;border:1px solid var(--line);border-radius:12px;padding:10px}
+#stArch summary{font-weight:800;cursor:pointer;min-height:32px;display:flex;align-items:center}
+#stArch a{color:var(--grn);font-weight:700}
+.stA{border-top:1px solid var(--line);padding:8px 0}
+.stA .h{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
+.stA .t{font-weight:800;color:var(--ink)}
+.stA .c{font-size:12px;color:var(--mut);margin-top:2px;word-break:break-all}
+.stA .b{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.stA .b>*{flex:1;min-height:40px;font-size:14px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;padding:0 6px}
 
 #admBox{position:fixed;inset:0;z-index:40;background:#fff;overflow:auto;padding:0 12px 40px}
 #admBox .top{position:sticky;top:0;background:var(--y);margin:0 -12px 10px;padding:12px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;z-index:2}
@@ -252,9 +263,14 @@ h2{font-size:17px;margin:18px 0 6px}
   </div>
   <p id="stMsg" class="msg" hidden></p>
   <div id="stMain">
-    <p style="margin:0 0 6px;font-size:14px">Foglio A4 (6 cartellini, come escono dalla stampante). Tocca una casella per sceglierla, poi tocca un articolo dall'elenco.</p>
-    <div id="stFoglio"></div>
-    <div class="stAz"><button id="stSvuota">Svuota foglio</button><button id="stPdf" style="background:var(--grn);color:#fff;border-color:var(--grn)">Crea PDF da stampare</button></div>
+    <p style="margin:0 0 6px;font-size:14px">Ogni foglio A4 ha 6 cartellini, disposti come escono dalla stampante. Tocca una casella per sceglierla, poi tocca un articolo dall'elenco. Quando le caselle finiscono si aggiunge un foglio nuovo.</p>
+    <div id="stFogli"></div>
+    <div class="stAz"><button id="stOrd">Riordina per il taglio (A→Z)</button><button id="stSvuota">Svuota tutto</button></div>
+    <div class="stAz"><button id="stPdf">Scarica PDF</button><button id="stPrint" style="background:var(--grn);color:#fff;border-color:var(--grn)">Stampa</button></div>
+    <details id="stArch"><summary>Cartellini già creati (archivio su Drive)</summary>
+      <p id="stArchInfo" style="font-size:13px;color:var(--mut);margin:6px 0"></p>
+      <div id="stArchList"></div>
+    </details>
     <input id="stQ" type="search" placeholder="Cerca codice o descrizione (più codici: separali con la virgola)" autocomplete="off" autocapitalize="characters">
     <div class="stF">
       <select id="stG"><option value="">Tutti i gruppi</option></select>
@@ -503,39 +519,66 @@ var RIC = (function () {
   function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 
   /* ---------- stampa cartellini (sezione Carico, solo amministratore) ---------- */
-  // Foglio da 6: caselle 1-3 in alto (sx>dx), 4-6 in basso. Restano salvate sul telefono finché non si stampano.
-  let stSlot = (() => { try { const v = JSON.parse(store.get('stSlot') || '[]'); return Array.from({ length: 6 }, (_, i) => v[i] || ''); } catch(e){ return ['','','','','','']; } })();
-  let stAtt = Math.max(0, stSlot.indexOf('')), stView = [], stShown = 60;
-  const stSalva = () => store.set('stSlot', JSON.stringify(stSlot));
+  // Fogli da 6: caselle 1-3 in alto (sx>dx), 4-6 in basso. Restano salvate sul telefono finché non si svuotano.
+  const STF = 6, STMAX = 20 * STF;
+  let stSlot = (() => { try { const v = JSON.parse(store.get('stSlot') || '[]'); return Array.isArray(v) ? v.map(x => x || '') : []; } catch(e){ return []; } })();
+  let stAtt = 0, stView = [], stShown = 60, stCache = null;
+  const stFull = () => stSlot.filter(Boolean);
+  // sempre fogli interi, sempre almeno una casella libera (se c'è posto), niente fogli vuoti inutili in fondo
+  function stNormalizza(){
+    while (stSlot.length % STF || !stSlot.length) stSlot.push('');
+    while (stSlot.length > STF && !stSlot.slice(-STF).some(Boolean) && stSlot.slice(0, -STF).includes('')) stSlot.length -= STF;
+    if (!stSlot.includes('') && stSlot.length < STMAX) for (let i = 0; i < STF; i++) stSlot.push('');
+    if (stAtt < 0 || stAtt >= stSlot.length) stAtt = stSlot.indexOf('');   // una casella piena scelta a mano resta scelta (si sostituisce)
+  }
+  const stSalva = () => { stCache = null; store.set('stSlot', JSON.stringify(stSlot)); };
   const stNorm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   function stBtnShow(){ const ok = isAdmin() && mode === 'car'; $('stBtn').hidden = !ok; $('artSt').hidden = !ok; }
   function stNote(t, err){ const n = $('stMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
+  // numero n/N in ordine alfabetico (lo stesso che viene stampato sul cartellino)
+  const stNumeri = () => { const o = stFull().slice().sort((a, b) => a.localeCompare(b, 'it', { numeric: true })); const m = {}; o.forEach((c, i) => m[c] = (i + 1) + '/' + o.length); return m; };
   function stFoglio(){
-    const F = $('stFoglio'); F.textContent = '';
-    stSlot.forEach((c, i) => {
-      const a = c ? byCode.get(c) : null;
-      const b = el('div', 'stC' + (i === stAtt ? ' att' : '') + (c ? '' : ' vuota'));
-      b.append(el('span', 'nn', 'Casella ' + (i + 1) + (i === stAtt ? ' ◀' : '')), el('span', 'cc', c || (i === stAtt ? 'da riempire' : 'vuota')));
-      if (c) { b.append(el('span', 'dd', a ? a.desc : ''));
-        const x = el('button', 'x', '✕'); x.setAttribute('aria-label', 'Togli dalla casella ' + (i + 1));
-        x.onclick = ev => { ev.stopPropagation(); stSlot[i] = ''; stAtt = i; stSalva(); stFoglio(); stDisegna(); }; b.append(x); }
-      b.onclick = () => { stAtt = i; stFoglio(); };
-      F.append(b);
-    });
-    const n = stSlot.filter(Boolean).length;
-    $('stPdf').disabled = !n; $('stSvuota').disabled = !n;
-    $('stPdf').textContent = n ? 'Crea PDF da stampare (' + n + ')' : 'Crea PDF da stampare';
+    stNormalizza();
+    const W = $('stFogli'); W.textContent = ''; const num = stNumeri();
+    for (let f = 0; f < stSlot.length / STF; f++){
+      const pieni = stSlot.slice(f * STF, f * STF + STF).filter(Boolean).length;
+      const h = el('h3', '', 'Foglio ' + (f + 1)); h.append(el('span', '', pieni + '/6'));
+      const F = el('div', 'stFoglio');
+      for (let s2 = 0; s2 < STF; s2++){
+        const i = f * STF + s2, c = stSlot[i], a = c ? byCode.get(c) : null;
+        const b = el('div', 'stC' + (i === stAtt ? ' att' : '') + (c ? '' : ' vuota'));
+        b.append(el('span', 'nn', 'Casella ' + (s2 + 1) + (c ? ' · n. ' + num[c] : '') + (i === stAtt ? ' ◀' : '')), el('span', 'cc', c || (i === stAtt ? 'da riempire' : 'vuota')));
+        if (c) { b.append(el('span', 'dd', a ? a.desc : ''));
+          const x = el('button', 'x', '✕'); x.setAttribute('aria-label', 'Togli dalla casella ' + (s2 + 1) + ' del foglio ' + (f + 1));
+          x.onclick = ev => { ev.stopPropagation(); stSlot[i] = ''; stAtt = i; stSalva(); stFoglio(); stDisegna(); }; b.append(x); }
+        b.onclick = () => { stAtt = i; stFoglio(); stDisegna(); };
+        F.append(b);
+      }
+      W.append(h, F);
+    }
+    const n = stFull().length, fogli = Math.ceil((stSlot.length - (stSlot.slice(-STF).some(Boolean) ? 0 : STF)) / STF) || 1;
+    ['stPdf','stPrint','stSvuota','stOrd'].forEach(k => $(k).disabled = !n);
+    $('stPrint').textContent = n ? 'Stampa ' + n + (n === 1 ? ' cartellino' : ' cartellini') + ' (' + fogli + (fogli === 1 ? ' foglio)' : ' fogli)') : 'Stampa';
   }
   function stMetti(code){
+    stNormalizza();
     let i = stAtt;
-    if (i < 0 || i > 5) i = stSlot.indexOf('');
-    if (i < 0){ stNote('Foglio pieno: togli un articolo (✕) o tocca la casella da sostituire.', true); return false; }
+    if (i < 0 || i >= stSlot.length) i = stSlot.indexOf('');
+    if (i < 0){ stNote('Raggiunto il massimo di 20 fogli: stampa questi e poi svuota.', true); return false; }
     stSlot[i] = code; stSalva();
-    // la casella successiva libera diventa quella attiva
-    let nx = -1; for (let k = 1; k <= 6; k++){ const j = (i + k) % 6; if (!stSlot[j]){ nx = j; break; } }
-    stAtt = nx; stNote(code + ' nella casella ' + (i + 1) + '.'); stFoglio(); stDisegna();
+    let nx = -1; for (let k = 1; k <= stSlot.length; k++){ const j = (i + k) % stSlot.length; if (!stSlot[j]){ nx = j; break; } }
+    stAtt = nx; stFoglio();
+    stNote(code + ' nel foglio ' + (Math.floor(i / STF) + 1) + ', casella ' + (i % STF + 1) + '.'); stDisegna();
     return true;
   }
+  // disposizione "taglia e impila": dopo il taglio le 6 pile messe una sull'altra (casella 1 sopra, poi 2…) sono già in ordine A→Z
+  $('stOrd').onclick = () => {
+    const o = stFull().sort((a, b) => a.localeCompare(b, 'it', { numeric: true })), N = o.length, P = Math.ceil(N / STF);
+    const nuovo = Array(P * STF).fill('');
+    o.forEach((c, i) => { const pos = Math.floor(i / P), fog = i % P; nuovo[fog * STF + pos] = c; });
+    stSlot = nuovo; stAtt = -1; stSalva(); stFoglio(); stDisegna();
+    stNote('Riordinati ' + N + ' cartellini su ' + P + (P === 1 ? ' foglio' : ' fogli') + '. Dopo il taglio metti la pila della casella 1 sopra quella della 2, poi 3, 4, 5, 6: saranno in ordine alfabetico (numero n/N in alto a sinistra).');
+  };
   function stNum(expr, v){
     expr = String(expr || '').replace(/\s/g, ''); if (!expr) return true;
     if (v == null || isNaN(v)) return false;
@@ -565,7 +608,8 @@ var RIC = (function () {
       const dentro = stSlot.indexOf(a[0]);
       const r = el('div', 'stR' + (dentro >= 0 ? ' dentro' : '')), i = el('div', 'i');
       i.append(el('div', 'c', a[0]), el('div', 'd', a[1]), el('div', 'm', (a[2] || '–') + ' · sotto scorta ' + (a[3] == null ? '–' : fmt(a[3]))));
-      const b = el('button', '', dentro >= 0 ? 'Casella ' + (dentro + 1) : (stAtt >= 0 ? '→ Casella ' + (stAtt + 1) : 'Foglio pieno'));
+      const dove = i => 'F' + (Math.floor(i / STF) + 1) + ' · C' + (i % STF + 1);
+      const b = el('button', '', dentro >= 0 ? '✓ ' + dove(dentro) : (stAtt >= 0 ? '→ ' + dove(stAtt) : 'Pieno'));
       b.disabled = dentro < 0 && stAtt < 0;
       r.onclick = () => { if (dentro >= 0){ stAtt = dentro; stFoglio(); stDisegna(); } else stMetti(a[0]); };
       r.append(i, b); L.append(r);
@@ -583,7 +627,6 @@ var RIC = (function () {
     pauseCam(); $('stBox').hidden = false; window.scrollTo(0, 0); stNote('');
     if (!admPin){ $('stPinBox').hidden = false; $('stMain').hidden = true; setTimeout(() => $('stPin').focus(), 100); return; }
     $('stPinBox').hidden = true; $('stMain').hidden = false;
-    if (stAtt < 0) stAtt = stSlot.indexOf('');
     stOpzioni(); stFoglio(); stFiltra();
   }
   function stChiudi(){ $('stBox').hidden = true; if ($('art').hidden) resumeCam(); }
@@ -599,31 +642,122 @@ var RIC = (function () {
   $('stS').addEventListener('input', () => { clearTimeout(stT); stT = setTimeout(stFiltra, 300); });
   ['stG','stU'].forEach(k => $(k).addEventListener('change', stFiltra));
   $('stMore').onclick = () => { stShown += 100; stDisegna(); };
-  $('stSvuota').onclick = () => { if (!confirm('Svuotare tutte le 6 caselle del foglio?')) return; stSlot = ['','','','','','']; stAtt = 0; stSalva(); stFoglio(); stDisegna(); stNote(''); };
+  $('stSvuota').onclick = () => { if (!confirm('Svuotare tutti i fogli dei cartellini?')) return; stSlot = []; stAtt = 0; stSalva(); stFoglio(); stDisegna(); stNote(''); };
   // dalla scheda articolo (QR sparato in Carico): mette l'articolo nella prossima casella libera
   $('artSt').onclick = () => {
     if (!cur) return;
-    if (stSlot.includes(cur.code)){ note(cur.code + ' è già nel foglio cartellini (casella ' + (stSlot.indexOf(cur.code) + 1) + ').'); return; }
-    if (stAtt < 0 || stSlot[stAtt]) stAtt = stSlot.indexOf('');
-    if (stAtt < 0){ note('Foglio cartellini pieno (6): apri "Stampa cartellini" e crea il PDF.', true); return; }
-    const k = stAtt; stMetti(cur.code); stNote('');
-    note(cur.code + ' messo nella casella ' + (k + 1) + ' del foglio cartellini (' + stSlot.filter(Boolean).length + '/6).');
+    if (stSlot.includes(cur.code)){ const i = stSlot.indexOf(cur.code); note(cur.code + ' è già nei cartellini da stampare (foglio ' + (Math.floor(i / STF) + 1) + ', casella ' + (i % STF + 1) + ').'); return; }
+    stNormalizza(); if (stAtt < 0 || stSlot[stAtt]) stAtt = stSlot.indexOf('');
+    const k = stAtt; if (!stMetti(cur.code)){ note('Raggiunto il massimo di 20 fogli: apri "Stampa cartellini" e stampa.', true); return; }
+    stNote('');
+    note(cur.code + ' nei cartellini da stampare: foglio ' + (Math.floor(k / STF) + 1) + ', casella ' + (k % STF + 1) + ' (' + stFull().length + ' in tutto).');
   };
-  $('stPdf').onclick = () => {
-    const n = stSlot.filter(Boolean).length; if (!n) return;
-    runAttesa('Preparo i cartellini…', 7000, 'adminCartelliniPdf', operatore, admPin, stSlot).then(r => {
+  // il PDF si prepara una volta sola (e la stampa si registra una volta sola nel foglio Ristampe) finché le caselle non cambiano
+  function stPrepara(){
+    const chiave = JSON.stringify(stSlot);
+    if (stCache && stCache.chiave === chiave) return Promise.resolve(stCache);
+    return runAttesa('Preparo i cartellini…', 4000 + 1500 * Math.ceil(stFull().length / STF), 'adminCartelliniPdf', operatore, admPin, stSlot).then(r => {
       const bin = atob(r.pdf), u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
-      const a = document.createElement('a'); a.href = url; a.download = r.nome; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      stNote('PDF pronto: ' + r.nome + ' (' + r.stampati + ' cartellini). Stampa su cartoncino giallo A4 al 100% (dimensioni effettive). Il foglio Ristampe è stato aggiornato.');
-      stSlot = ['','','','','','']; stAtt = 0; stSalva(); stFoglio(); stDisegna();
+      stCache = { chiave, nome: r.nome, n: r.stampati, fogli: r.fogli, blob: new Blob([u8], { type: 'application/pdf' }), nuovo: true,
+        drive: r.url ? ' Copia salvata su Drive (cartella "Cartellini magazzino Tecnovati").' : (r.errArchivio ? ' Copia su Drive NON salvata: ' + r.errArchivio : '') };
+      if ($('stArch').open) stArchivio();
+      return stCache;
     }).catch(e => {
       const m = e && e.message ? e.message : String(e);
       if (/PIN/i.test(m)){ admPin = ''; store.set('admPin', ''); stApri(); }
-      stNote('PDF non creato: ' + m, true);
+      stNote('Cartellini non creati: ' + m, true); throw e;
     });
+  }
+  const STAMPA_INFO = ' Cartoncino giallo A4, scala 100% (dimensioni effettive), solo fronte.';
+  function stScarica(c){
+    const url = URL.createObjectURL(c.blob), a = document.createElement('a');
+    a.href = url; a.download = c.nome; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  async function stStampaFile(c){
+    const file = new File([c.blob], c.nome, { type: 'application/pdf' });
+    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || IOS;
+    // telefono: si apre il menu Condividi, da cui si sceglie "Stampa" (iPhone) o l'app della stampante (Android)
+    if (mobile && navigator.canShare && navigator.canShare({ files: [file] })){
+      try { await navigator.share({ files: [file], title: c.nome }); return 'ok'; }
+      catch(e){ if (e && e.name === 'AbortError') return 'annullata'; if (e && e.name === 'NotAllowedError') return 'ritocca'; }
+    }
+    // computer: finestra di stampa del browser
+    if (!mobile){
+      try {
+        const url = URL.createObjectURL(c.blob), fr = document.createElement('iframe');
+        fr.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;border:0;right:0;bottom:0';
+        fr.src = url; document.body.append(fr);
+        await new Promise((ok, ko) => { fr.onload = ok; setTimeout(ko, 8000); });
+        fr.contentWindow.focus(); fr.contentWindow.print();
+        setTimeout(() => { fr.remove(); URL.revokeObjectURL(url); }, 120000);
+        return 'ok';
+      } catch(e){}
+    }
+    stScarica(c); return 'scaricato';
+  }
+  const stInfo = c => c.n + (c.n === 1 ? ' cartellino' : ' cartellini') + ' su ' + c.fogli + (c.fogli === 1 ? ' foglio' : ' fogli');
+
+  /* archivio dei cartellini creati: PDF salvati nella cartella Drive, ristampabili dall'app */
+  const stFileCache = {};
+  function stArchivio(){
+    $('stArchInfo').textContent = 'Carico l\'archivio…';
+    run('adminStampe', operatore, admPin).then(r => {
+      const I = $('stArchInfo'); I.textContent = '';
+      I.append('Ogni PDF creato viene salvato su Google Drive nella cartella "' + r.nomeCartella + '" ed elencato nel foglio "Stampe cartellini". ');
+      if (r.cartella){ const a = el('a', '', 'Apri la cartella su Drive'); a.href = r.cartella; a.target = '_blank'; a.rel = 'noopener'; I.append(a); }
+      const L = $('stArchList'); L.textContent = '';
+      if (!r.stampe.length){ L.append(el('p', '', 'Nessun cartellino creato finora.')); return; }
+      r.stampe.forEach(x => {
+        const box = el('div', 'stA'), h = el('div', 'h');
+        h.append(el('span', 't', x.n + (x.n == 1 ? ' cartellino' : ' cartellini') + ' · ' + x.fogli + (x.fogli == 1 ? ' foglio' : ' fogli')), el('span', '', x.quando));
+        const cod = x.codici.filter(Boolean);
+        box.append(h, el('div', 'c', x.tipo + ' · ' + cod.slice(0, 12).join(', ') + (cod.length > 12 ? ' … (+' + (cod.length - 12) + ')' : '')));
+        const b = el('div', 'b');
+        if (x.url){ const a = el('a', '', 'Apri su Drive'); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; b.append(a); }
+        if (x.id){ const p = el('button', '', 'Stampa di nuovo'); p.onclick = () => stRistampa(x); b.append(p); }
+        const m = el('button', '', 'Rimetti nelle caselle');
+        m.onclick = () => {
+          if (stFull().length && !confirm('Sostituire le caselle attuali con questi ' + cod.length + ' cartellini?')) return;
+          stSlot = x.codici.slice(); stAtt = -1; stSalva(); stFoglio(); stDisegna(); window.scrollTo({ top: 0, behavior: 'smooth' });
+          stNote('Caselle ripristinate: ' + cod.length + ' cartellini. I dati (giacenza, ubicazione) saranno quelli di oggi.');
+        };
+        b.append(m); box.append(b); L.append(box);
+      });
+    }).catch(e => { $('stArchInfo').textContent = 'Archivio non disponibile: ' + (e && e.message ? e.message : e); });
+  }
+  // ristampa di un PDF già creato: non registra una nuova stampa
+  function stRistampa(x){
+    const vai = async c => {
+      const r = await stStampaFile(c);
+      if (r === 'ritocca' || r === 'annullata') stNote('PDF pronto: tocca di nuovo "Stampa di nuovo".');
+      else if (r === 'scaricato') stNote('Ho scaricato ' + c.nome + ': aprilo e stampalo.' + STAMPA_INFO);
+      else stNote('Inviato alla stampa: ' + c.nome + '.' + STAMPA_INFO);
+    };
+    if (stFileCache[x.id]) return vai(stFileCache[x.id]);
+    runAttesa('Recupero il PDF da Drive…', 3000, 'adminStampaFile', operatore, admPin, x.id).then(r => {
+      const bin = atob(r.pdf), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      stFileCache[x.id] = { nome: r.nome, blob: new Blob([u8], { type: 'application/pdf' }) };
+      return vai(stFileCache[x.id]);
+    }).catch(e => stNote('PDF non recuperato: ' + (e && e.message ? e.message : e), true));
+  }
+  $('stArch').addEventListener('toggle', () => { if ($('stArch').open) stArchivio(); });
+  $('stPdf').onclick = () => { if (!stFull().length) return;
+    stPrepara().then(c => { stScarica(c); c.nuovo = false;
+      stNote('PDF scaricato: ' + c.nome + ' (' + stInfo(c) + ').' + STAMPA_INFO + ' Il foglio Ristampe è aggiornato.' + c.drive + ' Quando hai finito premi "Svuota tutto".'); }).catch(() => {});
+  };
+  $('stPrint').onclick = () => { if (!stFull().length) return;
+    stPrepara().then(async c => {
+      // dopo l'attesa del server il telefono può non permettere di aprire subito il menu: allora basta ritoccare Stampa
+      const r = await stStampaFile(c); c.nuovo = false;
+      if (r === 'ritocca')
+        stNote('Cartellini pronti (' + stInfo(c) + '): tocca di nuovo "Stampa".');
+      else if (r === 'scaricato') stNote('Questo telefono non permette la stampa diretta: ho scaricato il PDF ' + c.nome + ', aprilo e stampalo.' + STAMPA_INFO);
+      else if (r === 'annullata') stNote('Stampa annullata. I cartellini sono pronti: tocca di nuovo "Stampa" quando vuoi.');
+      else stNote('Inviati alla stampa ' + stInfo(c) + '.' + STAMPA_INFO + ' Il foglio Ristampe è aggiornato.' + c.drive + ' Quando hai finito premi "Svuota tutto".');
+    }).catch(() => {});
   };
   function admRiga(x){
     const box = el('div', 'admR'), inv = x.tipo === 'Inventario';
@@ -693,7 +827,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 c';
+  const VERSIONE = '28.12 e';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
