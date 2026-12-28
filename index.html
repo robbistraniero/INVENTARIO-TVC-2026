@@ -444,7 +444,7 @@ body.chiediNome #reader{visibility:hidden}
   <div class="az"><button id="pdfPrint" class="pp">Stampa (bianco e nero)</button></div>
   <div class="az"><button id="pdfShare">Invia / condividi</button><button id="pdfDl">Scarica PDF</button></div>
   <p id="pdfPag" style="font-size:13px;color:var(--mut);margin:6px 0"></p>
-  <p id="pdfHint" style="font-size:12px;color:var(--mut);margin:0 0 8px">Stampa su cartoncino giallo A4 dal PC con Acrobat: "Dimensioni effettive" (non "Adatta"), solo fronte. Poi 3 tagli sulle linee: 2 verticali e 1 orizzontale.</p>
+  <p id="pdfHint" style="font-size:12px;color:var(--mut);margin:0 0 8px">Stampa su cartoncino giallo A4, solo fronte (da PC con Acrobat va bene sia "Dimensioni effettive" sia "Adatta"). Poi 3 tagli sulle linee: 2 verticali e 1 orizzontale.</p>
   <div id="pdfPagine"></div>
 </div>
 <div id="dsAlert" hidden><div>
@@ -1001,7 +1001,7 @@ var RIC = (function () {
     pdfCorrente = f;
     pauseCam();
     $('pdfV').hidden = false; $('pdfTit').textContent = f.nome; $('pdfPag').textContent = 'Apro il PDF…';
-    if (IOS) $('pdfHint').textContent = 'Attenzione: iPhone/iPad rimpiccioliscono la stampa (circa 96%) e i cartellini escono di misure diverse. Per 3 soli tagli stampa dal PC con Acrobat, "Dimensioni effettive": usa "Invia / condividi" per mandarti il PDF.';
+    if (IOS) $('pdfHint').textContent = 'Su iPhone/iPad "Stampa" apre il menu Condividi: scegli Stampa, Bianco e nero, cartoncino giallo A4. Poi 3 tagli sulle linee.';
     const W = $('pdfPagine'); W.textContent = '';
     try { $('pdfShare').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([f.blob], f.nome, { type: 'application/pdf' })] })); } catch(e){ $('pdfShare').hidden = true; }
     try {
@@ -1120,7 +1120,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 w';
+  const VERSIONE = '28.12 x';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
