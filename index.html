@@ -153,6 +153,7 @@ body.chiediNome #reader{visibility:hidden}
   #pdfV>*:not(#pdfPagine){display:none!important}
   #pdfPagine img{width:210mm;height:297mm;max-width:none;margin:0;box-shadow:none;page-break-after:always;break-after:page}
 }
+#ubTemp{min-height:34px;padding:0 10px;font-size:13px;font-weight:700;border:2px dashed var(--mut);background:#fff;border-radius:10px}
 #assBox{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:10px;border:2px dashed var(--line);border-radius:12px;font-size:14px;line-height:1.3;cursor:pointer}
 #assBox input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--grn)}
 #assBox:has(input:checked){border-color:var(--grn);background:#eef7f0}
@@ -249,7 +250,7 @@ body.chiediNome #reader{visibility:hidden}
       <div><span>Unità</span><b id="aUm">–</b></div>
     </div>
     <div id="invUb">
-    <div class="n">Ubicazione (obbligatoria)</div>
+    <div class="n" style="display:flex;justify-content:space-between;align-items:center;gap:8px">Ubicazione (obbligatoria)<button id="ubTemp" type="button">Temporanea 0-0-0</button></div>
     <div class="ub">
       <label><input id="u1" type="text" inputmode="none" readonly autocomplete="off"><span>cantilever</span></label><b>-</b>
       <label><input id="u2" type="text" inputmode="none" readonly autocomplete="off"><span>colonna (sx→dx)</span></label><b>-</b>
@@ -1027,7 +1028,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 p';
+  const VERSIONE = '28.12 q';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1459,12 +1460,14 @@ var RIC = (function () {
     nuovoCampo = false; cambia(campo, v);
     clearTimeout(attesaUb);
     if (ubi && t >= '0' && t <= '9'){
-      if (v.length >= 2 || Number(v) * 10 > MAXUB[campo]) avanti();
+      if (v.length >= 2 || v === '0' || Number(v) * 10 > MAXUB[campo]) avanti();   // 0 = ubicazione temporanea: avanza subito
       else {   // "1": può essere 1 oppure 10-19; se non arriva un'altra cifra entro 1 secondo, vale 1
         const k = campo; attesaUb = setTimeout(() => { if (campo === k && $(k).value === v) avanti(); }, 1000);
       }
     }
   }
+  // ubicazione temporanea: 0-0-0 con un tocco, poi si passa ai pezzi
+  $('ubTemp').onclick = () => { clearTimeout(attesaUb); ['u1','u2','u3'].forEach(k => cambia(k, '0')); nuovoCampo = false; attiva('qty'); };
   $('kp').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) tasto(b.dataset.k); });
   ['u1','u2','u3','qty'].forEach(k => $(k).addEventListener('click', () => attiva(k)));
   // tastiera fisica (PC): cifre, virgola, cancella, Invio
