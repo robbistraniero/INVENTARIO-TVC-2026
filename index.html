@@ -86,7 +86,8 @@ h2{font-size:17px;margin:18px 0 6px}
 #mine li b{display:block;overflow-wrap:anywhere}
 #mine li b.riga1{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mine li b.riga1 strong{font-weight:700}
-#nameBox{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+#nameBox{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+body.chiediNome #reader{visibility:hidden}
 #nameBox div{background:#fff;border-radius:16px;padding:18px;max-width:420px;width:100%}
 [hidden]{display:none!important}
 #busyOv{position:fixed;inset:0;z-index:50;background:rgba(255,255,255,.95);display:flex;align-items:center;justify-content:center}
@@ -517,8 +518,12 @@ var RIC = (function () {
   }
 
   /* operatore */
-  function askName(){ $('nameIn').value = operatore; $('nameBox').hidden = false; setTimeout(() => $('nameIn').focus(), 100); }
-  $('nameOk').onclick = () => { const v = $('nameIn').value.trim(); if (!v) return; operatore = v; store.set('operatore', v); $('nameBox').hidden = true; $('who').textContent = v; admBtnShow(); refreshUltimi(); try { dsControlla(); } catch(e){} };
+  function askName(){ $('nameIn').value = operatore; $('nameBox').hidden = false; document.body.classList.add('chiediNome'); try { pauseCam(); } catch(e){} setTimeout(() => $('nameIn').focus(), 100); }
+  function chiudiNome(){ $('nameBox').hidden = true; document.body.classList.remove('chiediNome'); try { if ($('art').hidden) resumeCam(); } catch(e){} }
+  // tocco fuori dal riquadro: chiude senza cambiare il nome (solo se un nome c'è già)
+  $('nameBox').addEventListener('click', ev => { if (ev.target === $('nameBox') && operatore) chiudiNome(); });
+  $('nameIn').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('nameOk').click(); });
+  $('nameOk').onclick = () => { const v = $('nameIn').value.trim(); if (!v) return; operatore = v; store.set('operatore', v); chiudiNome(); $('who').textContent = v; admBtnShow(); refreshUltimi(); try { dsControlla(); } catch(e){} };
   $('who').onclick = askName;
   if (operatore) $('who').textContent = operatore; else askName();
 
@@ -991,7 +996,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 l';
+  const VERSIONE = '28.12 m';
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
