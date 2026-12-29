@@ -1144,7 +1144,7 @@ var RIC = (function () {
   async function sha8(s){ const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('').slice(0,8); }
   // Elenco articoli: si usa subito la copia salvata sul telefono e si aggiorna in sottofondo
   function usaCatalogo(c){
-    CAT = c; byCode.clear(); c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3] }));
+    CAT = c; byCode.clear(); c.forEach(a => byCode.set(a[0], { code:a[0], desc:a[1], um:a[2], sot:a[3], fuori: a[4] === 1 }));
     try { IX = RIC.indice(c.map(a => [a[0], a[1]])); } catch(e){}
   }
   async function calcolaHash(c){
@@ -1179,7 +1179,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 i';
+  const VERSIONE = '29.12 j';
   const IOS_DEV = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
@@ -1560,7 +1560,8 @@ var RIC = (function () {
     pauseCam(); $('undoBar').hidden = true;
     const a = byCode.get(code);
     cur = a || { code, desc:'Articolo non in elenco', um:'', sot:null };
-    note(a ? '' : 'Codice ' + code + ' non presente nel foglio Inventario: verrà salvato solo nel foglio Conteggi.', !a);
+    note(!a ? 'Codice ' + code + ' non presente nel foglio Inventario: verrà salvato solo nel foglio Conteggi.'
+      : a.fuori ? 'Articolo del listino non ancora nel foglio Inventario: al salvataggio viene aggiunto da solo.' : '', !a);
     $('aCode').textContent = cur.code; $('aDesc').textContent = cur.desc;
     $('aSot').textContent = cur.sot == null ? '–' : fmt(cur.sot); $('aUm').textContent = cur.um || '–';
     $('aTot').textContent = '…';
