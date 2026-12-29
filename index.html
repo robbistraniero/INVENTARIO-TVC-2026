@@ -114,7 +114,9 @@ body.modoCerca #invUb,body.modoCerca #qtyL,body.modoCerca .qrow,body.modoCerca #
 #cuBox .ck{display:flex;gap:8px;align-items:center;margin:10px 0 0;font-size:14px}
 #cuBox .ck input{width:22px;height:22px;margin:0}
 body.cambioUb #kp,body.cambioUb #invUb,body.cambioUb #qtyL,body.cambioUb .qrow,body.cambioUb #invOnly,body.cambioUb #assBox,body.cambioUb #art>.row2,body.cambioUb #doveBox,body.cambioUb #cuBtn{display:none!important}
-body.modoUbi main>*:not(#spBox){display:none!important}
+body.modoUbi main>*:not(#spBox):not(#ubiSw){display:none!important}
+#ubiSw{display:flex;gap:8px;margin:0 0 12px}#ubiSw[hidden]{display:none}#ubiSw button{flex:1;min-height:44px;font-size:13px;padding:6px 8px;white-space:nowrap}#ubiSw button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+body.ubiArt #cuNo{display:none}
 #spBox h2{margin:6px 0 2px;font-size:20px}
 #spBox .hint{font-size:13px;color:var(--mut);margin:4px 0 10px}
 .spR{border:2px solid var(--red);border-radius:14px;padding:10px 12px 6px;margin:0 0 10px;background:#fff}
@@ -273,6 +275,7 @@ body.chiediNome #reader{visibility:hidden}
 <div id="invChiuso" class="msg err" hidden style="margin:8px 16px 0"></div>
 <div style="padding:0 16px"><button id="admBtn" hidden>Area admin: inventario e spari</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Apri</button></div></div>
 <main>
+  <div id="ubiSw" hidden><button id="ubiSwU" type="button">Per ubicazione</button><button id="ubiSwA" type="button">Per articolo (codice/QR)</button></div>
   <div id="spBox" hidden>
     <h2>Correggi ubicazione</h2>
     <p class="hint">Sposta tutti gli articoli già contati in un'ubicazione sbagliata in quella giusta.</p>
@@ -578,18 +581,23 @@ var RIC = (function () {
   let lastSaved = null, lastScan = { code:'', t:0 };
   let operatore = store.get('operatore') || '';
   let mode = store.get('mode') || 'inv';
+  let ubiArt = store.get('ubiArt') === '1';
   const MODI = { inv:{ save:'Salva conteggio', tot:'Già contati', qty:'Pezzi contati qui' },
                  sca:{ save:'Registra scarico', tot:'Giacenza', qty:'Pezzi prelevati' },
                  car:{ save:'Registra carico', tot:'Giacenza', qty:'Pezzi arrivati' },
                  cer:{ save:'', tot:'Giacenza', qty:'' },
-                 ubi:{ save:'', tot:'', qty:'' } };
+                 ubi:{ save:'', tot:'Giacenza', qty:'' } };
   function setMode(m){
     mode = m; store.set('mode', m);
     document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
     $('invOnly').hidden = m !== 'inv'; $('invUb').hidden = m !== 'inv';
-    document.body.classList.toggle('modoCerca', m === 'cer'); $('doveBox').hidden = m !== 'cer';
-    document.body.classList.toggle('modoUbi', m === 'ubi'); $('spBox').hidden = m !== 'ubi';
-    if (m === 'ubi'){ if (!$('art').hidden) closeArt(); camOff(); setTimeout(() => $('sd1').focus(), 100); } else if (document.body.classList.contains('camOff')) camOn();
+    const ua = m === 'ubi' && ubiArt;   // Ubicazioni › Per articolo: si cerca l'articolo (codice, QR, foto) e si cambia la sua ubicazione
+    document.body.classList.toggle('modoCerca', m === 'cer' || ua); $('doveBox').hidden = m !== 'cer';
+    document.body.classList.toggle('modoUbi', m === 'ubi' && !ua); document.body.classList.toggle('ubiArt', ua);
+    $('spBox').hidden = m !== 'ubi' || ua; $('ubiSw').hidden = m !== 'ubi';
+    $('ubiSwU').setAttribute('aria-pressed', !ubiArt); $('ubiSwA').setAttribute('aria-pressed', ubiArt);
+    if (m === 'ubi' && !ua){ if (!$('art').hidden) closeArt(); camOff(); setTimeout(() => $('sd1').focus(), 100); }
+    else if (document.body.classList.contains('camOff')) camOn();
     $('save').textContent = MODI[m].save; $('aTotL').textContent = MODI[m].tot; $('qtyL').textContent = MODI[m].qty;
     $('undoBar').hidden = true; lastSaved = null;
     if (!$('art').hidden && cur) pick(cur.code, metodo);
@@ -598,6 +606,8 @@ var RIC = (function () {
     refreshUltimi();
   }
   document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+  $('ubiSwU').onclick = () => { ubiArt = false; store.set('ubiArt', '0'); setMode('ubi'); };
+  $('ubiSwA').onclick = () => { ubiArt = true; store.set('ubiArt', '1'); if (!$('art').hidden) closeArt(); setMode('ubi'); };
 
   function note(t, err){ const n = $('note'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
   // Indirizzo dell'app web Apps Script (quello che finisce con /exec)
@@ -1162,7 +1172,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 d';
+  const VERSIONE = '29.12 e';
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
@@ -1546,6 +1556,7 @@ var RIC = (function () {
         }
         $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? fmt(t.totale) : fmt(t.giacenza); dove(cur.dett, t); }
       else if (mode === 'inv'){ $('aTot').textContent = fmt(t.totale); showSeen(); }
+      else if (mode === 'ubi'){ $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? fmt(t.totale) : fmt(t.giacenza); }
       else {
         $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? '?' : fmt(t.giacenza);
         if (t.giacenza === '' || t.giacenza == null) { $('movWarn').className = 'warn'; $('movWarn').style.color = 'var(--red)';
@@ -1558,6 +1569,7 @@ var RIC = (function () {
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'auto', block:'start' });
     if (mode === 'cer'){ $('doveBox').textContent = 'Cerco l\'ubicazione…'; campo = null; return; }
+    if (mode === 'ubi'){ campo = null; cuApri(); return; }
     attiva(mode === 'inv' ? 'u1' : 'qty');   // inventario: prima l'ubicazione, poi i pezzi
   }
 
@@ -1640,6 +1652,7 @@ var RIC = (function () {
       if (!cur || cur.code !== code) return;
       cur.dett = r.dettagli || [];
       if (mode === 'cer'){ dove(cur.dett, r); } else if (mode === 'inv'){ $('aTot').textContent = fmt(r.totale); showSeen(); }
+      if (mode === 'ubi'){ cuChiudi(); closeArt(); }
       cuChiudi();
       note('Ubicazione cambiata: ' + code + ' da ' + r.da + ' a ' + r.a + '.' + (r.ristampa ? ' Il cartellino è nei cartellini mancanti da stampare.' : ''));
       try { dsControlla(); } catch(e){}
