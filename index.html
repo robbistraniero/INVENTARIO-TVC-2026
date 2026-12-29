@@ -1120,7 +1120,8 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '28.12 x';
+  const VERSIONE = '29.12 a';
+  const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
     const d = $('camDiag'); if (!d) return;
@@ -1564,7 +1565,7 @@ var RIC = (function () {
   cuIn.forEach((k, i) => $(k).addEventListener('input', () => {
     $(k).value = $(k).value.replace(/\D/g, '').slice(0, 3);
     // passa da solo alla casella dopo, come nell'inventario
-    const v = $(k).value, max = [19, 19, 9][i];
+    const v = $(k).value, max = [CANT_MAX, 19, 9][i];
     if (i < 2 && v && (v.length >= 2 || v === '0' || Number(v) * 10 > max)) $(cuIn[i + 1]).focus();
     cuControlla();
   }));
@@ -1586,7 +1587,7 @@ var RIC = (function () {
   };
 
   /* scheda Ubicazioni: ubicazione errata -> nuova, per tutti gli articoli già contati lì */
-  const SPD = ['sd1','sd2','sd3'], SPA = ['sa1','sa2','sa3'], SPMAX = [19, 19, 9];
+  const SPD = ['sd1','sd2','sd3'], SPA = ['sa1','sa2','sa3'], SPMAX = [CANT_MAX, 19, 9];
   let spDati = null, spT = null;
   const spVal = ids => ids.map(k => $(k).value.trim());
   const spOk = v => v.every(x => /^\d{1,3}$/.test(x));
@@ -1643,9 +1644,9 @@ var RIC = (function () {
   ['u1','u2','u3'].forEach(k => $(k).addEventListener('input', () => { if (!$('dupBox').hidden || !$('altBox').hidden){ $('dupBox').hidden = true; $('altBox').hidden = true; upd(); } }));
   /* tastierino numerico dell'app: niente tastiera del telefono da aprire, il cursore avanza da solo */
   // ubicazione: passa da sola alla casella dopo appena il numero è completo (niente tasto Avanti).
-  // Valori massimi in magazzino: cantilever e colonna fino a 19, riga fino a 9.
+  // Valori massimi in magazzino: cantilever fino a CANT_MAX (40), colonna fino a 19, riga fino a 9.
   // Così 2…9 avanzano subito, "1" aspetta la seconda cifra (1 o 10-19); per lasciare 1 si preme Avanti.
-  const MAXUB = { u1: 19, u2: 19, u3: 9 };
+  const MAXUB = { u1: CANT_MAX, u2: 19, u3: 9 };
   let campo = null, nuovoCampo = false, attesaUb = 0;
   const ordine = () => mode === 'inv' ? ['u1','u2','u3','qty'] : ['qty'];
   function attiva(k){
