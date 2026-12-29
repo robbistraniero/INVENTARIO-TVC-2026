@@ -269,7 +269,8 @@ body.chiediNome #reader{visibility:hidden}
 <body>
 <header><h1>MAGAZZINO Tecnovati Com</h1><button id="who">Operatore</button></header>
 <div id="modes"><button data-m="inv">Inventario</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button><button data-m="cer">Dov'è?</button><button data-m="ubi">Ubicazioni</button></div>
-<div style="padding:0 16px"><button id="admBtn" hidden>Gestione spari di tutti (admin)</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Apri</button></div></div>
+<div id="invChiuso" class="msg err" hidden style="margin:8px 16px 0"></div>
+<div style="padding:0 16px"><button id="admBtn" hidden>Area admin: inventario e spari</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Apri</button></div></div>
 <main>
   <div id="spBox" hidden>
     <h2>Correggi ubicazione</h2>
@@ -368,7 +369,7 @@ body.chiediNome #reader{visibility:hidden}
   <div id="mineBox" hidden><h2>I tuoi ultimi invii</h2><ul id="mine"></ul></div>
 </main>
 <div id="admBox" hidden>
-  <div class="top"><span>Gestione spari</span><button id="admClose">Chiudi</button></div>
+  <div class="top"><span>Area admin</span><button id="admClose">Chiudi</button></div>
   <p id="admMsg" class="msg" hidden></p>
   <div id="admPinBox">
     <p>Area amministratore. Inserisci il PIN.</p>
@@ -377,6 +378,11 @@ body.chiediNome #reader{visibility:hidden}
     <p id="admPinErr" class="msg err" hidden></p>
   </div>
   <div id="admMain" hidden>
+    <div class="admR" id="invBox">
+      <div class="h"><span class="t">Inventario</span><b id="invInfo"></b></div>
+      <div class="d" style="white-space:normal;margin-top:4px" id="invTxt"></div>
+      <div class="b"><button id="invBtn" style="background:var(--ink);color:#fff"></button></div>
+    </div>
     <div class="admR" id="ristBox">
       <div class="h"><span class="t">Ristampa cartellini</span><span id="ristInfo"></span></div>
       <div class="d" style="white-space:normal;margin-top:4px" id="ristCoda"></div>
@@ -587,6 +593,7 @@ var RIC = (function () {
     $('undoBar').hidden = true; lastSaved = null;
     if (!$('art').hidden && cur) pick(cur.code, metodo);
     try { stBtnShow(); } catch(e){}
+    try { invMostra(); } catch(e){}
     refreshUltimi();
   }
   document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setMode(b.dataset.m));
@@ -630,6 +637,40 @@ var RIC = (function () {
   $('who').onclick = askName;
   if (operatore) $('who').textContent = operatore; else askName();
 
+  /* apertura / chiusura inventario: stato letto dal server, tasto nell'area admin */
+  var invStato = { aperto: true };
+  try { invStato = JSON.parse(store.get('invStato') || 'null') || invStato; } catch(e){}
+  var invConf = 0;
+  function invMostra(){
+    const b = $('invChiuso');
+    b.hidden = invStato.aperto || mode !== 'inv';
+    if (!invStato.aperto) b.textContent = 'Inventario chiuso' + (invStato.chiusoIl ? ' il ' + invStato.chiusoIl : '') +
+      (isAdmin() ? ': come amministratore puoi ancora correggere i conteggi.' : ': i conteggi sono bloccati. Per i prelievi usa Scarico, per gli arrivi Carico.');
+    invConf = 0;
+    $('invInfo').textContent = invStato.aperto ? 'APERTO' : 'CHIUSO';
+    $('invInfo').style.color = invStato.aperto ? 'var(--grn)' : '#b00020';
+    $('invTxt').textContent = invStato.aperto
+      ? 'Aperto' + (invStato.apertoIl ? ' dal ' + invStato.apertoIl : '') + '. Si conta; carichi e scarichi fatti dopo il conteggio di un articolo correggono la sua giacenza (quelli fatti prima sono già compresi nel conteggio).'
+      : 'Chiuso il ' + invStato.chiusoIl + '. Conteggi bloccati per gli operatori; carichi e scarichi continuano ad aggiornare la giacenza.';
+    $('invBtn').textContent = invStato.aperto ? 'Chiudi inventario' : 'Apri nuovo inventario';
+  }
+  function invSet(s){ invStato = s; store.set('invStato', JSON.stringify(s)); invMostra(); }
+  function invCarica(){ run('statoInventario').then(invSet).catch(() => {}); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) invCarica(); });
+  $('invBtn').onclick = () => {
+    const az = invStato.aperto ? 'chiudi' : 'apri';
+    if (!invConf){
+      invConf = 1;
+      $('invBtn').textContent = az === 'chiudi' ? 'Confermi la chiusura? Tocca di nuovo' : 'Confermi il nuovo inventario? Tocca di nuovo';
+      setTimeout(() => { if (invConf) invMostra(); }, 5000); return;
+    }
+    invConf = 0;
+    runAttesa(az === 'chiudi' ? 'Chiudo l\'inventario e calcolo le giacenze…' : 'Apro il nuovo inventario…', 10000, 'adminInventario', operatore, admPin, az).then(r => {
+      invSet(r);
+      admNote(az === 'chiudi' ? 'Inventario chiuso. Giacenze fotografate nel foglio "' + r.foglio + '".' : 'Nuovo inventario aperto: si può ricominciare a contare.');
+    }).catch(admErrore);
+  };
+
   /* area amministratore: solo per l'operatore admin, con PIN */
   const ADMIN = 'roberto carosati';
   function admNote(t, err){ const n = $('admMsg'); n.textContent = t || ''; n.className = 'msg' + (err ? ' err' : ''); n.hidden = !t; }
@@ -672,7 +713,7 @@ var RIC = (function () {
       $('admTot').textContent = r.totale + ' spari trovati' + (r.totale > r.righe.length ? ' (mostrati i più recenti ' + r.righe.length + ')' : '');
       const L = $('admList'); L.textContent = '';
       r.righe.forEach(x => L.append(admRiga(x)));
-      ristCarica();
+      ristCarica(); invCarica();
     }).catch(admErrore);
   }
   function ristCarica(){
@@ -1120,7 +1161,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 a';
+  const VERSIONE = '29.12 b';
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
@@ -1769,6 +1810,7 @@ var RIC = (function () {
   function save(modo){
     if (!cur) return;
     if (!operatore){ askName(); return; }
+    if (!invStato.aperto && !isAdmin()){ note('Inventario chiuso: i conteggi sono bloccati. Per i prelievi usa Scarico, per gli arrivi Carico.', true); return; }
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     const u = ub(), c = cur;
     // doppione nella stessa ubicazione: lo si vede già sul telefono, senza aspettare il server
@@ -1881,6 +1923,7 @@ var RIC = (function () {
     }).catch(() => {});
   }
   setMode(mode);
+  invCarica();
   refreshUltimi(); setInterval(() => { if (!document.hidden) refreshUltimi(); }, 30000);
   startCam();
 })();
