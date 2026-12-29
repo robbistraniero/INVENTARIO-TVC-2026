@@ -1172,7 +1172,8 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 e';
+  const VERSIONE = '29.12 f';
+  const IOS_DEV = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
@@ -1185,7 +1186,7 @@ var RIC = (function () {
   }, 1000);
   function LettoreNativo(idBox){
     const box = document.getElementById(idBox);
-    let stato = 1, stream = null, video = null, det = null, onOk = null, lavoro = false, giro = 0;
+    let stato = 1, stream = null, video = null, det = null, onOk = null, lavoro = false, giro = 0, detBloccato = 0;
     // Android: lettore nativo sull'intero fotogramma. iPhone: jsQR sul centro dell'immagine
     // (dove c'è il mirino giallo) a piena risoluzione, così legge anche QR piccoli e da lontano.
     let cv = null, cx = null, ultimo = 0, passo = 0;
@@ -1219,7 +1220,13 @@ var RIC = (function () {
         lavoro = true; ultimo = ora;
         try {
           DIAG.letture++;
-          if (det){ const r = await det.detect(video); if (r && r.length && stato === 2) onOk(r[0].rawValue); }
+          if (det){
+            // su alcuni iPad/iPhone il lettore nativo dopo la prima lettura non risponde più: tempo massimo 1,2 s,
+            // dopo 3 blocchi si passa al lettore software (jsQR), che su iOS funziona sempre
+            const r = await Promise.race([det.detect(video), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 1200))])
+              .catch(e => { if (String(e && e.message) === 'timeout' && ++detBloccato >= 3 && window.jsQR){ det = null; DIAG.lettore = 'jsQR (nativo bloccato)'; } return null; });
+            if (r && r.length && stato === 2) onOk(r[0].rawValue);
+          }
           else { const t = leggiJs(); if (t && stato === 2) onOk(t); }
         } catch(e){ DIAG.errLettura = (e && e.name) || String(e); }
         lavoro = false;
@@ -1230,7 +1237,7 @@ var RIC = (function () {
     this.vivo = () => { try { const t = stream && stream.getVideoTracks()[0]; return !!(t && t.readyState === 'live'); } catch(e){ return false; } };
     this.start = async (_cfg, _c, ok) => {
       onOk = ok;
-      if (!det && QR_DET) det = new BarcodeDetector({ formats: ['qr_code'] });
+      if (!det && QR_DET && !IOS_DEV) det = new BarcodeDetector({ formats: ['qr_code'] });
       DIAG.lettore = det ? 'nativo' : 'jsQR';
       // più tentativi: alcuni telefoni (es. Samsung con più obiettivi) rifiutano certe combinazioni
       const prove = [
@@ -1274,8 +1281,17 @@ var RIC = (function () {
     this.pause = () => { if (stato === 2) stato = 3; };
     this.resume = () => {
       if (stato !== 3) return;
-      stato = 2;
+      stato = 2; lavoro = false;
       try { if (video && video.paused) video.play().catch(() => {}); } catch(e){}
+      cancelAnimationFrame(giro); giro = requestAnimationFrame(ciclo);
+      // controllo dopo 1,5 s: video bloccato (capita su iPad) -> fotocamera riavviata
+      setTimeout(() => {
+        if (stato !== 2) return;
+        if (!video || video.paused || video.readyState < 2 || !this.vivo()){
+          DIAG.errori.push('riavvio');
+          this.stop().then(() => this.start(null, null, onOk)).catch(() => {});
+        }
+      }, 1500);
     };
     this.stop = async () => {
       stato = 1; cancelAnimationFrame(giro);
