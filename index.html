@@ -1179,7 +1179,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 h';
+  const VERSIONE = '29.12 i';
   const IOS_DEV = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
@@ -2001,8 +2001,32 @@ var RIC = (function () {
 </script>
 <script>
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){
+      // controlla subito e a ogni ritorno nell'app se su GitHub c'è un service worker nuovo
+      try{r.update();}catch(e){}
+      document.addEventListener('visibilitychange',function(){if(!document.hidden){try{r.update();}catch(e){}}});
+    }).catch(function(){});
+  });
 }
+// aggiornamento automatico: se su GitHub c'è una versione diversa da quella aperta, la pagina si ricarica da sola
+// (su iPad/iPhone l'app sulla schermata Home a volte resta ferma alla versione vecchia)
+(function(){
+  if(location.protocol!=='https:')return;
+  var mia=(document.documentElement.innerHTML.match(/const VERSIONE = '([^']+)'/)||[])[1];
+  function controlla(){
+    fetch('./index.html?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){
+      var nuova=(t.match(/const VERSIONE = '([^']+)'/)||[])[1];
+      if(!mia||!nuova||nuova===mia)return;
+      var k='ricaricato-'+nuova; if(sessionStorage.getItem(k))return;   // una sola volta per versione
+      sessionStorage.setItem(k,'1');
+      if(window.caches)caches.keys().then(function(ks){return Promise.all(ks.map(function(x){return caches.delete(x);}));}).finally(function(){location.reload();});
+      else location.reload();
+    }).catch(function(){});
+  }
+  setTimeout(controlla,3000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(controlla,1500);});
+})();
 </script>
 </body>
 </html>
