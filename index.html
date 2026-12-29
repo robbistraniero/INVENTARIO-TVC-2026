@@ -264,11 +264,12 @@ body.chiediNome #reader{visibility:hidden}
 .admR .e{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .admR .e label{font-size:11px;color:var(--mut);text-align:center}
 .admR .e input{min-height:42px;text-align:center;font-weight:700;padding:0 4px}
+.dvMov{margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff4d6;border:1px solid #f0c94a;font-size:14px;line-height:1.35}
 </style>
 </head>
 <body>
 <header><h1>MAGAZZINO Tecnovati Com</h1><button id="who">Operatore</button></header>
-<div id="modes"><button data-m="inv">Inventario</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button><button data-m="cer">Dov'è?</button><button data-m="ubi">Ubicazioni</button></div>
+<div id="modes"><button data-m="inv">Inventario</button><button data-m="cer">Giacenza</button><button data-m="sca">Scarico</button><button data-m="car">Carico</button><button data-m="ubi">Ubicazioni</button></div>
 <div id="invChiuso" class="msg err" hidden style="margin:8px 16px 0"></div>
 <div style="padding:0 16px"><button id="admBtn" hidden>Area admin: inventario e spari</button><div id="stRow"><button id="stBtn" hidden>Stampa cartellini</button><button id="crBtn" hidden>Cartellini creati</button></div><div id="dsBar" hidden><span id="dsTxt"></span><button id="dsGo">Apri</button></div></div>
 <main>
@@ -1161,7 +1162,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 b';
+  const VERSIONE = '29.12 d';
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
   setInterval(() => {
@@ -1535,7 +1536,15 @@ var RIC = (function () {
     run('getTotale', cur.code).then(t => {
       if (!(cur && cur.code === code)) return;
       cur.dett = t.dettagli || []; cur.giac = t.giacenza; cur.dettOk = true;
-      if (mode === 'cer'){ $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? fmt(t.totale) : fmt(t.giacenza); dove(cur.dett); }
+      if (mode === 'cer'){
+        // carichi/scarichi appena fatti da questo telefono ma ancora in invio: già conteggiati nella giacenza mostrata
+        const inCoda = coda.filter(x => x.fn === 'registraMovimento' && x.dati.codice === cur.code);
+        if (inCoda.length && t.giacenza !== '' && t.giacenza != null){
+          t = Object.assign({}, t);
+          inCoda.forEach(x => { const q = Number(x.dati.qta) || 0;
+            if (x.dati.tipo === 'S'){ t.giacenza -= q; t.scarichi = (Number(t.scarichi) || 0) + q; } else { t.giacenza += q; t.carichi = (Number(t.carichi) || 0) + q; } });
+        }
+        $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? fmt(t.totale) : fmt(t.giacenza); dove(cur.dett, t); }
       else if (mode === 'inv'){ $('aTot').textContent = fmt(t.totale); showSeen(); }
       else {
         $('aTot').textContent = t.giacenza === '' || t.giacenza == null ? '?' : fmt(t.giacenza);
@@ -1552,9 +1561,10 @@ var RIC = (function () {
     attiva(mode === 'inv' ? 'u1' : 'qty');   // inventario: prima l'ubicazione, poi i pezzi
   }
 
-  /* Dov'è?: ubicazioni di un articolo (dai conteggi), la più fornita per prima */
-  function dove(dett){
+  /* Giacenza (ex Dov'è?): giacenza e ubicazioni di un articolo (dai conteggi), la più fornita per prima */
+  function dove(dett, t){
     const B = $('doveBox'); B.textContent = '';
+    t = t || {};
     const per = {};
     (dett || []).forEach(d => { const k = d.ubic; per[k] = per[k] || { ubic: k, pezzi: 0, quando: d.quando, op: d.operatore }; per[k].pezzi += Number(d.pezzi) || 0; per[k].quando = d.quando; per[k].op = d.operatore; });
     const lista = Object.values(per).sort((a, b) => (a.ubic === '0-0-0') - (b.ubic === '0-0-0') || b.pezzi - a.pezzi);
@@ -1568,6 +1578,15 @@ var RIC = (function () {
       const q = el('div', 'p'); q.append(el('b', '', fmt(x.pezzi) + ' ' + (cur && cur.um || '')), document.createTextNode('contati ' + (x.quando || '').split(' ')[0]));
       r.append(u, q); B.append(r);
     });
+    // movimenti fatti dopo il conteggio: i pezzi per ubicazione sono quelli contati, la giacenza vera è qui
+    const car = Number(t.carichi) || 0, sca = Number(t.scarichi) || 0;
+    if ((car || sca) && t.giacenza !== '' && t.giacenza != null){
+      const um = ' ' + (cur && cur.um || '');
+      const m = el('div', 'dvMov');
+      m.append(el('b', '', 'Giacenza attuale: ' + fmt(t.giacenza) + um),
+        document.createTextNode(' — dopo il conteggio ' + [sca ? fmt(sca) + um + ' scaricati' : '', car ? fmt(car) + um + ' caricati' : ''].filter(Boolean).join(' e ') + '.'));
+      B.append(m);
+    }
   }
 
   /* cambio ubicazione: da tutte le schede, quando ci si accorge che quella registrata è sbagliata */
@@ -1620,7 +1639,7 @@ var RIC = (function () {
     runAttesa('Sposto…', 2000, 'cambiaUbicazione', { codice: code, da, a, operatore, ristampa: $('cuRist').checked }).then(r => {
       if (!cur || cur.code !== code) return;
       cur.dett = r.dettagli || [];
-      if (mode === 'cer'){ dove(cur.dett); } else if (mode === 'inv'){ $('aTot').textContent = fmt(r.totale); showSeen(); }
+      if (mode === 'cer'){ dove(cur.dett, r); } else if (mode === 'inv'){ $('aTot').textContent = fmt(r.totale); showSeen(); }
       cuChiudi();
       note('Ubicazione cambiata: ' + code + ' da ' + r.da + ' a ' + r.a + '.' + (r.ristampa ? ' Il cartellino è nei cartellini mancanti da stampare.' : ''));
       try { dsControlla(); } catch(e){}
