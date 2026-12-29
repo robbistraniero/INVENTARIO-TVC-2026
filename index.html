@@ -766,7 +766,7 @@ var RIC = (function () {
   const stSalva = () => store.set('stSlot', JSON.stringify(stSlot));
   const stNorm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // stampa cartellini: Roberto, Mauro, Jessica (il nome deve iniziare così; il server controlla anche il PIN di stampa)
-  const STAMPA_NOMI = ['mauro', 'pasqualetti', 'jessica', 'jessika', 'jesica', 'jessi'];
+  const STAMPA_NOMI = ['mauro', 'pasqualetti', 'jessica', 'jessika', 'jesica', 'jessi', 'bleri'];
   const puoStampare = () => isAdmin() || operatore.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).some(w => STAMPA_NOMI.includes(w));
   let stPinV = store.get('stPin') || (isAdmin() ? store.get('admPin') || '' : '');
   function stBtnShow(){ const ok = puoStampare() && (mode === 'car' || mode === 'inv'); $('stBtn').hidden = !ok; $('crBtn').hidden = !ok; if (!puoStampare()) $('dsBar').hidden = true; }
@@ -1172,7 +1172,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 f';
+  const VERSIONE = '29.12 g';
   const IOS_DEV = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
