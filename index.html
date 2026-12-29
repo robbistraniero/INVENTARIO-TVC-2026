@@ -267,6 +267,7 @@ body.chiediNome #reader{visibility:hidden}
 .admR .e label{font-size:11px;color:var(--mut);text-align:center}
 .admR .e input{min-height:42px;text-align:center;font-weight:700;padding:0 4px}
 .dvMov{margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff4d6;border:1px solid #f0c94a;font-size:14px;line-height:1.35}
+#movNoteBox{display:block;margin:10px 0 4px}#movNoteBox[hidden]{display:none}#movNoteBox .n{display:block;margin-bottom:4px}#movNote{width:100%;font-size:16px}
 </style>
 </head>
 <body>
@@ -372,6 +373,8 @@ body.chiediNome #reader{visibility:hidden}
       <button data-k="0" style="grid-column:span 4">0</button>
     </div>
     <div id="movWarn"></div>
+    <label id="movNoteBox" hidden><span class="n">Note (facoltative, finiscono nel foglio Movimenti)</span>
+      <input id="movNote" type="text" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="es. ordine 1234, cliente Rossi, reso, rotto…"></label>
     <label id="assBox"><input type="checkbox" id="ass"> <span><b>Cartellino mancante</b>: spunta e salva, va da solo nei cartellini da stampare (con ubicazione e quantità già scritte)</span></label>
     <div class="row2"><button id="cancel">Indietro</button><button id="save" disabled>Salva conteggio</button></div>
   </div>
@@ -1179,7 +1182,7 @@ var RIC = (function () {
   // Lettore QR nativo (Android/Chrome): legge direttamente dal video, 20-30 volte al secondo,
   // senza passare da immagini intermedie. Stessa interfaccia minima di Html5Qrcode.
   // riga di diagnosi sotto la fotocamera: versione, lettore, risoluzione, letture, errori
-  const VERSIONE = '29.12 j';
+  const VERSIONE = '29.12 k';
   const IOS_DEV = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const CANT_MAX = 40;   // numero più alto di cantilever accettato (tastierino e caselle ubicazione)
   const DIAG = { lettore: '-', ris: '-', letture: 0, errori: [], prova: 0, errLettura: '' };
@@ -1592,6 +1595,7 @@ var RIC = (function () {
     $('cfBox').hidden = !cur.conf;
     if (cur.conf) $('cfL').textContent = 'Confezione da ' + fmt(cur.conf) + ' ' + (/^(NR|PZ|)$/i.test(cur.um || '') ? 'pz' : cur.um.toLowerCase()) + ': scrivi le confezioni intere e i pezzi sfusi (oppure il totale qui sotto)';
     $('ass').checked = false; $('assBox').hidden = mode === 'sca';
+    $('movNote').value = ''; $('movNoteBox').hidden = !(mode === 'sca' || mode === 'car');
     $('cuBox').hidden = true; document.body.classList.remove('cambioUb'); $('altBox').hidden = true; altOk = false;
     $('art').hidden = false; upd();
     $('art').scrollIntoView({ behavior:'auto', block:'start' });
@@ -1741,6 +1745,7 @@ var RIC = (function () {
   }
   $('cancel').onclick = () => { note(''); closeArt(); };
   ['qty','u1','u2','u3'].forEach(k => $(k).addEventListener('input', upd));
+  $('movNote').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); $('movNote').blur(); } });
   ['u1','u2','u3'].forEach(k => $(k).addEventListener('input', () => { if (!$('dupBox').hidden || !$('altBox').hidden){ $('dupBox').hidden = true; $('altBox').hidden = true; upd(); } }));
   /* tastierino numerico dell'app: niente tastiera del telefono da aprire, il cursore avanza da solo */
   // ubicazione: passa da sola alla casella dopo appena il numero è completo (niente tasto Avanti).
@@ -1964,7 +1969,7 @@ var RIC = (function () {
     const v = parseFloat(String($('qty').value).replace(',', '.'));
     if (!(v > 0)) return;
     const c = cur, tipo = mode === 'sca' ? 'S' : 'C', nome = tipo === 'S' ? 'Scaricati' : 'Caricati';
-    const d = { id: nuovoId(true), tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo, senzaCartellino: tipo === 'C' && $('ass').checked };
+    const d = { id: nuovoId(true), tipo, codice:c.code, articolo:c.desc, qta:v, operatore, metodo, senzaCartellino: tipo === 'C' && $('ass').checked, note: $('movNote').value.trim().slice(0, 100) };
     const base = nome + ' ' + fmt(v) + ' ' + (c.um || '') + ' di ' + c.code;
     lastSaved = { id: d.id, fn: 'annullaMovimento' };
     mostraInviato(base + ' (salvataggio…).');

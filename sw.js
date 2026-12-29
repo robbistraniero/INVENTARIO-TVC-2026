@@ -1,6 +1,6 @@
 // Service worker MAGAZZINO Tecnovati Com: rende l'app installabile e apribile anche con rete debole.
 // I dati (conteggi, catalogo) passano sempre dal server: non vengono mai messi in cache.
-const CACHE = 'magazzino-v49';
+const CACHE = 'magazzino-v50';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
